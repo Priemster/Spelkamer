@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Spelkamer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#0b0620;color:#fff;font:18px sans-serif;overflow:hidden;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;left:0;top:0}
+button,input{font-size:20px;border:0;border-radius:12px;padding:14px;margin:5px;width:80%;box-sizing:border-box}
+button{background:#00e5ff;color:#000;font-weight:bold}
+#qr{position:fixed;right:16px;bottom:16px;background:#fff;padding:8px;z-index:1}
+#stick{position:fixed;left:5%;bottom:8%;width:44vw;height:44vw;max-width:220px;max-height:220px;border-radius:50%;border:3px solid #fff5}
+#knop{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:#fff}
+#actie{position:fixed;right:5%;bottom:12%;width:36vw;height:36vw;max-width:180px;max-height:180px;border-radius:50%}
+#baas{padding:6px}
+</style></head><body><div id="app"></div><script>
+const app = document.getElementById("app");
+const kamer = new URLSearchParams(location.search).get("id");
+const SPELLEN = { sumo: ["Sumo", "Duw de anderen van het platform. Knop = stoot."], spoor: ["Neonspoor", "Raak geen enkel spoor of muur. Knop = turbo."], bom: ["Bommetje", "Tik iemand aan om de bom door te geven. Knop = sprint."] };
+if (!window.Peer) app.textContent = "Kon niet laden. Controleer je internet en herlaad.";
+else if (kamer) gsm(); else laptop();
+
+function gsm() {
+  app.innerHTML = '<p id="s">Kies een naam</p><input id="naam" maxlength="10" placeholder="Je naam"><button id="ga">Meedoen</button>';
+  const s = document.getElementById("s");
+  document.getElementById("ga").onclick = () => {
+    const naam = document.getElementById("naam").value.trim() || "Speler";
+    app.innerHTML = '<p id="s">Verbinden...</p><div id="baas"></div><div id="stick"><div id="knop"></div></div><button id="actie">ACTIE</button>';
+    const s = document.getElementById("s"), baas = document.getElementById("baas"), stick = document.getElementById("stick"), knop = document.getElementById("knop"), actie = document.getElementById("actie");
+    const peer = new Peer();
+    let conn;
+    const stuur = d => conn && conn.open && conn.send(d);
+    const te = setTimeout(() => s.textContent = "Lukt niet. Zet alle toestellen op hetzelfde netwerk en herlaad.", 12000);
+    peer.on("error", e => s.textContent = "Fout: " + e.type + ". Herlaad en probeer opnieuw.");
+    peer.on("open", () => {
+      conn = peer.connect(kamer);
+      conn.on("open", () => { clearTimeout(te); stuur({ naam }); });
+      conn.on("close", () => s.textContent = "Verbinding weg. Herlaad deze pagina.");
+      conn.on("data", d => {
+        if (d.vol) { s.textContent = "De kamer is vol."; return; }
+        s.textContent = (d.baas ? "👑 " : "") + d.naam + (d.bezig ? " - speel!" : " - wachten...");
+        s.style.color = d.kleur; actie.style.background = d.kleur;
+        baas.innerHTML = "";
+        if (!d.baas) return;
+        const knoppen = !d.modus ? [["solo", "Solo (tegen de robot)"], ["multi", "Multiplayer"]] : d.bezig ? [["menu", "Stop spel"]] : [...Object.entries(SPELLEN).map(([k, v]) => [k, "Start " + v[0]]), ["reset", "Scores wissen"], [d.modus === "solo" ? "multi" : "solo", d.modus === "solo" ? "Naar multiplayer" : "Naar solo"]];
+        for (const [cmd, label] of knoppen) {
+          const b = document.createElement("button"); b.textContent = label;
+          b.onclick = () => stuur({ cmd }); baas.append(b);
+        }
+      });
+    });
+    if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+
+    let vinger = null;
+    const beweeg = e => {
+      if (e.pointerId !== vinger) return;
+      const r = stick.getBoundingClientRect();
+      let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1;
+      const l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l;
+      knop.style.transform = `translate(${x * 60}%,${y * 60}%)`;
+      stuur({ x, y });
+    };
+    const los = e => { if (e.pointerId !== vinger) return; vinger = null; knop.style.transform = ""; stuur({ x: 0, y: 0 }); };
+    stick.addEventListener("pointerdown", e => { vinger = e.pointerId; stick.setPointerCapture(vinger); beweeg(e); });
+    stick.addEventListener("pointermove", beweeg);
+    stick.addEventListener("pointerup", los);
+    stick.addEventListener("pointercancel", los);
+    actie.addEventListener("pointerdown", () => stuur({ a: 1 }));
+  };
+}
+
+function laptop() {
+  const W = 1600, H = 900, KLEUREN = ["#00e5ff", "#ff2bd6", "#ffe600", "#3cff6b", "#ff7a00", "#9d6bff", "#ff4040", "#ffffff"];
+  const c = document.createElement("canvas"), qr = document.createElement("div"); qr.id = "qr";
+  document.body.append(c, qr);
+  const g = c.getContext("2d");
+  const spelers = [];
+  let modus = null;
+  const bot = { bot: true, naam: "Robot", kleur: "#aaaaaa", punten: 0, conn: { send() {} } };
+  const zonderBot = () => { const i = spelers.indexOf(bot); if (i >= 0) spelers.splice(i, 1); };
+  let spel = null, staat = "menu", start = 0, winnaar = "", eind = 0, straal = 420, drager = null, lont = 0, vrij = 0, melding = "Verbinden...", sporen = [];
+
+  const peer = new Peer();
+  peer.on("open", id => { melding = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id, width: 170, height: 170 }); });
+  peer.on("disconnected", () => peer.reconnect());
+  peer.on("error", e => melding = "Verbindingsfout: " + e.type + ". Herlaad de pagina.");
+  peer.on("connection", conn => {
+    let p;
+    conn.on("data", d => {
+      if (typeof d.naam === "string" && !p) {
+        const kleur = KLEUREN.find(k => !spelers.some(q => q.kleur === k));
+        if (!kleur) return conn.send({ vol: true });
+        p = { conn, kleur, naam: d.naam.slice(0, 10), punten: 0, jx: 0, jy: 0, leeft: false, x: 0, y: 0, vx: 0, vy: 0, cd: 0, turbo: 0 };
+        spelers.push(p);
+        if (spelers.filter(q => !q.bot).length > 1 && modus === "solo" && staat === "menu") modus = "multi";
+        meld(); return;
+      }
+      if (!p) return;
+      if (Number.isFinite(d.x) && Number.isFinite(d.y)) { p.jx = Math.max(-1, Math.min(1, d.x)); p.jy = Math.max(-1, Math.min(1, d.y)); }
+      if (d.a) actie(p);
+      if (d.cmd && p === spelers[0]) {
+        if (d.cmd === "menu") { staat = "menu"; zonderBot(); meld(); }
+        else if (d.cmd === "solo" || d.cmd === "multi") { if (staat === "menu") { modus = d.cmd; meld(); } }
+        else if (d.cmd === "reset") { spelers.forEach(q => q.punten = 0); bot.punten = 0; }
+        else if (SPELLEN[d.cmd]) begin(d.cmd);
+      }
+    });
+    conn.on("close", () => {
+      const i = spelers.indexOf(p);
+      if (i < 0) return;
+      spelers.splice(i, 1);
+      if (drager === p) drager = null;
+      if (!spelers.some(q => !q.bot)) { modus = null; staat = "menu"; zonderBot(); }
+      meld();
+    });
+  });
+
+  function meld() { spelers.forEach((p, i) => p.conn.send({ baas: i === 0, naam: p.naam, kleur: p.kleur, bezig: staat === "spel", modus })); }
+
+  function begin(naam) {
+    zonderBot();
+    if (modus === "solo") spelers.push(bot);
+    if (spelers.length < 2) { melding = "Minstens 2 spelers nodig"; setTimeout(() => melding = "", 2500); return; }
+    spel = naam; staat = "spel"; start = performance.now() + 3000; straal = 420; sporen = []; winnaar = "";
+    spelers.forEach((p, i) => {
+      const h = i / spelers.length * Math.PI * 2;
+      Object.assign(p, { leeft: true, x: W / 2 + Math.cos(h) * 280, y: H / 2 + Math.sin(h) * 280, vx: 0, vy: 0, cd: 0, turbo: 0, jx: 0, jy: 0, hoek: h + Math.PI / 2 });
+    });
+    drager = spelers[Math.random() * spelers.length | 0];
+    lont = start + 10000 + Math.random() * 8000; vrij = 0;
+    meld();
+  }
+
+  function actie(p) {
+    if (staat !== "spel" || !p.leeft || p.cd > 0 || performance.now() < start) return;
+    p.cd = 90;
+    if (spel === "spoor") p.turbo = 30;
+    else {
+      const l = Math.hypot(p.jx, p.jy);
+      if (l < 0.2) { p.cd = 0; return; }
+      p.vx += p.jx / l * 14; p.vy += p.jy / l * 14;
+    }
+  }
+
+  // de robot "drukt" op zijn eigen joystick en knop
+  function denk() {
+    if (!bot.leeft) return;
+    const mens = spelers.find(p => !p.bot && p.leeft);
+    if (!mens) return;
+    if (spel === "spoor") {
+      const vrijheid = h => {
+        for (let d = 14; d < 160; d += 6) {
+          const x = bot.x + Math.cos(h) * d, y = bot.y + Math.sin(h) * d;
+          if (x < 0 || x > W || y < 0 || y > H || sporen.some(q => Math.abs(q.x - x) < 9 && Math.abs(q.y - y) < 9)) return d;
+        }
+        return 160;
+      };
+      let beste = bot.hoek;
+      for (const v of [-1, -0.5, 0.5, 1]) if (vrijheid(bot.hoek + v) > vrijheid(beste) + 10) beste = bot.hoek + v;
+      bot.jx = Math.cos(beste); bot.jy = Math.sin(beste);
+      return;
+    }
+    let dx = mens.x - bot.x, dy = mens.y - bot.y;
+    if (spel === "bom" && drager !== bot) {
+      dx = -dx; dy = -dy;
+      // niet in een hoek blijven hangen
+      if (bot.x < 150 || bot.x > W - 150 || bot.y < 150 || bot.y > H - 150) { dx = W / 2 - bot.x + dy; dy = H / 2 - bot.y - dx; }
+    }
+    if (spel === "sumo" && Math.hypot(bot.x - W / 2, bot.y - H / 2) > straal * 0.7) { dx = W / 2 - bot.x; dy = H / 2 - bot.y; }
+    const l = Math.hypot(dx, dy) || 1;
+    bot.jx = dx / l * 0.7; bot.jy = dy / l * 0.7;
+    if (l < 220 && Math.random() < 0.012) actie(bot);
+  }
+
+  function update(nu) {
+    denk();
+    const levend = spelers.filter(p => p.leeft);
+    for (const p of levend) {
+      p.cd--;
+      if (spel === "spoor") {
+        // bijdraaien naar de joystick, niet ineens omkeren
+        if (Math.hypot(p.jx, p.jy) > 0.3) {
+          const v = Math.atan2(p.jy, p.jx) - p.hoek;
+          p.hoek += Math.max(-0.07, Math.min(0.07, Math.atan2(Math.sin(v), Math.cos(v))));
+        }
+        const stappen = p.turbo-- > 0 ? 2 : 1;
+        for (let i = 0; i < stappen && p.leeft; i++) {
+          p.x += Math.cos(p.hoek) * 3.5; p.y += Math.sin(p.hoek) * 3.5;
+          const botst = p.x < 0 || p.x > W || p.y < 0 || p.y > H ||
+            sporen.some((s, j) => Math.abs(s.x - p.x) < 7 && Math.abs(s.y - p.y) < 7 && !(s.p === p && j > sporen.length - 12 * levend.length));
+          if (botst) p.leeft = false; else sporen.push({ x: p.x, y: p.y, p });
+        }
+      } else {
+        p.vx = (p.vx + p.jx * 0.55) * 0.92; p.vy = (p.vy + p.jy * 0.55) * 0.92;
+        p.x += p.vx; p.y += p.vy;
+        if (spel === "bom") { p.x = Math.max(30, Math.min(W - 30, p.x)); p.y = Math.max(30, Math.min(H - 30, p.y)); }
+        else if (Math.hypot(p.x - W / 2, p.y - H / 2) > straal) p.leeft = false;
+      }
+    }
+    if (spel !== "spoor") for (let i = 0; i < levend.length; i++) for (let j = i + 1; j < levend.length; j++) {
+      const a = levend[i], b = levend[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      if (d >= 60) continue;
+      const nx = dx / d, ny = dy / d, duw = (60 - d) / 2;
+      a.x -= nx * duw; a.y -= ny * duw; b.x += nx * duw; b.y += ny * duw;
+      const kracht = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      if (kracht > 0) { a.vx -= kracht * nx * 1.1; a.vy -= kracht * ny * 1.1; b.vx += kracht * nx * 1.1; b.vy += kracht * ny * 1.1; }
+      if (spel === "bom" && nu > vrij && (drager === a || drager === b)) { drager = drager === a ? b : a; vrij = nu + 800; }
+    }
+    if (spel === "sumo") straal = Math.max(120, straal - 0.2);
+    if (spel === "bom") {
+      if (drager && nu > lont) { drager.leeft = false; drager = null; }
+      const over = spelers.filter(p => p.leeft);
+      if ((!drager || !drager.leeft) && over.length > 1) { drager = over[Math.random() * over.length | 0]; lont = nu + 8000 + Math.random() * 8000; }
+    }
+    const over = spelers.filter(p => p.leeft);
+    if (over.length <= 1) {
+      staat = "einde"; eind = nu;
+      if (over[0]) { over[0].punten++; winnaar = over[0].naam + " WINT!"; } else winnaar = "GELIJKSPEL!";
+    }
+  }
+
+  function tekst(t, x, y, groot, kleur = "#fff", links) {
+    g.font = "bold " + groot + "px Impact, sans-serif"; g.textAlign = links ? "left" : "center"; g.textBaseline = "middle";
+    g.fillStyle = kleur; g.fillText(t, x, y);
+  }
+  function bol(x, y, r, kleur) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = kleur; g.fill(); }
+
+  function teken(nu) {
+    c.width = innerWidth; c.height = innerHeight;
+    const s = Math.min(c.width / W, c.height / H);
+    g.setTransform(s, 0, 0, s, (c.width - W * s) / 2, (c.height - H * s) / 2);
+    qr.style.display = staat === "menu" ? "block" : "none";
+    if (staat === "menu") {
+      tekst("SPELKAMER", W / 2, 90, 100, "#00e5ff");
+      tekst(spelers.length ? "👑 " + spelers[0].naam + (!modus ? " kiest solo of multiplayer op de gsm" : " kiest een spel op de gsm (" + modus + ")") : "Scan de QR-code. De eerste is de baas.", W / 2, 190, 36);
+      Object.values(SPELLEN).forEach((v, i) => { tekst(v[0], 100, 320 + i * 110, 48, "#ffe600", true); tekst(v[1], 100, 368 + i * 110, 28, "#ccc", true); });
+      [...spelers].sort((a, b) => b.punten - a.punten).forEach((p, i) => tekst(p.naam + "   " + p.punten, 1100, 280 + i * 55, 40, p.kleur, true));
+      if (melding) tekst(melding, W / 2, 250, 32, "#ff4040");
+      return;
+    }
+    if (spel === "sumo") { bol(W / 2, H / 2, straal, "#2a1a55"); g.strokeStyle = "#ff2bd6"; g.lineWidth = 8; g.stroke(); }
+    else { g.strokeStyle = "#7a2bff"; g.lineWidth = 8; g.strokeRect(0, 0, W, H); }
+    for (const q of sporen) bol(q.x, q.y, 5, q.p.kleur);
+    for (const p of spelers) {
+      if (!p.leeft) continue;
+      const r = spel === "spoor" ? 10 : 30;
+      bol(p.x, p.y, r, p.kleur);
+      if (spel === "bom" && p === drager) {
+        tekst("💣", p.x, p.y - 55, 60);
+        bol(p.x, p.y, 12 + Math.sin(nu / Math.max(30, (lont - nu) / 60)) * 6, "#f00");
+      }
+      tekst(p.naam, p.x, p.y + r + 22, 24, p.kleur);
+    }
+    tekst(SPELLEN[spel][0], 20, 35, 36, "#fff", true);
+    if (nu < start) { tekst(Math.ceil((start - nu) / 1000), W / 2, H / 2, 200, "#ffe600"); tekst(SPELLEN[spel][1], W / 2, H / 2 + 140, 36); }
+    if (staat === "einde") tekst(winnaar, W / 2, H / 2, 130, "#ffe600");
+  }
+
+  let vorige = 0, rest = 0;
+  (function lus(nu = performance.now()) {
+    // vaste snelheid, ook op schermen die vaker verversen
+    rest = Math.min(rest + nu - (vorige || nu), 100); vorige = nu;
+    for (; rest >= 1000 / 60; rest -= 1000 / 60) {
+      if (staat === "spel" && nu >= start) update(nu);
+      if (staat === "einde" && nu - eind > 4000) { staat = "menu"; zonderBot(); meld(); }
+    }
+    teken(nu);
+    requestAnimationFrame(lus);
+  })();
+}
+</script></body></html>
