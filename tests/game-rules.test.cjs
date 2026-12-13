@@ -66,3 +66,14 @@ test("hard penalty robot adapts to a player's previous choice", () => {
   assert.notEqual(rules.botPenaltyChoice("moeilijk", "shooter", 2, () => 0), 2);
   assert.equal(rules.botPenaltyChoice("makkelijk", "shooter", 1), 4);
 });
+
+test("connection status distinguishes healthy, slow, and disconnected players", () => {
+  assert.equal(rules.connectionStatus(3000, true), "verbonden");
+  assert.equal(rules.connectionStatus(6000, true), "traag");
+  assert.equal(rules.connectionStatus(9000, true), "weg");
+  assert.equal(rules.connectionStatus(0, false), "weg");
+});
+
+test("players get longer to reconnect during an active round", () => {
+  assert.ok(rules.reconnectGrace("spel") > rules.reconnectGrace("lobby"));
+});

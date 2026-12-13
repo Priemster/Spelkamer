@@ -99,5 +99,25 @@
     return alternatives[Math.floor(random() * alternatives.length)];
   }
 
-  return { shuffle, eligibleTournamentGames, selectTournamentGames, penaltyRounds, penaltyPair, botProfile, botPenaltyChoice };
+  function connectionStatus(age, open) {
+    if (!open || age >= 9000) return "weg";
+    if (age >= 6000) return "traag";
+    return "verbonden";
+  }
+
+  function reconnectGrace(screen) {
+    return screen === "lobby" ? 15000 : 45000;
+  }
+
+  return {
+    shuffle,
+    eligibleTournamentGames,
+    selectTournamentGames,
+    penaltyRounds,
+    penaltyPair,
+    botProfile,
+    botPenaltyChoice,
+    connectionStatus,
+    reconnectGrace
+  };
 });
