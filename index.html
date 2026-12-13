@@ -138,7 +138,15 @@ start();
 
 /* ================= GSM ================= */
 function gsm() {
-  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0;
+  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0, relayNext = false;
+  const relayConfig = {
+    iceTransportPolicy: "relay",
+    iceServers: [{
+      urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
+      username: "peerjs",
+      credential: "peerjsp"
+    }]
+  };
   let schermSlot = null, schermSlotAanvragen = false, laatsteKeukenWissel = 0, keukenTicker = null;
   let id = "";
   try { id = sessionStorage.getItem("partyid") || ""; } catch (e) {}
@@ -213,28 +221,31 @@ function gsm() {
 
   function verbind() {
     if (weg) return;
-    if (peer) peer.destroy();
+    const vorigePeer = peer;
+    peer = null;
     conn = null;
+    if (vorigePeer) vorigePeer.destroy();
     laatstePong = 0;
-    peer = new Peer();
+    peer = new Peer(relayNext ? { config: relayConfig } : undefined);
     const mijn = peer;
     let opnieuwTimer, antwoordTimer;
-    const opnieuw = bericht => {
+    const opnieuw = (bericht, relayFailure = false) => {
       if (mijn !== peer || weg || opnieuwTimer) return;
+      if (relayFailure) relayNext = !relayNext;
       toonVerbinding(bericht || "Verbinding weg, ik probeer opnieuw...");
       opnieuwTimer = setTimeout(() => { opnieuwTimer = null; if (mijn === peer) verbind(); }, 2000);
     };
-    const te = setTimeout(() => { if (mijn === peer && !(conn && conn.open)) opnieuw(); }, 10000);
-    peer.on("error", () => opnieuw("Verbindingsfout, ik probeer opnieuw..."));
+    const te = setTimeout(() => { if (mijn === peer && !(conn && conn.open)) opnieuw(undefined, !!conn); }, 10000);
+    peer.on("error", () => opnieuw("Verbindingsfout, ik probeer opnieuw...", !!conn));
     peer.on("open", () => {
       const k = peer.connect(kamer); conn = k;
       k.on("open", () => {
         laatstePong = Date.now();
         clearTimeout(te); stuur({ hallo: { naam, id, avatar } });
-        antwoordTimer = setTimeout(() => opnieuw("Geen antwoord van de spelleider, ik probeer opnieuw..."), 10000);
+        antwoordTimer = setTimeout(() => opnieuw("Geen antwoord van de spelleider, ik probeer opnieuw...", true), 10000);
       });
-      k.on("close", () => { clearTimeout(antwoordTimer); opnieuw(); });
-      k.on("error", () => { clearTimeout(antwoordTimer); opnieuw("Verbindingsfout, ik probeer opnieuw..."); });
+      k.on("close", () => { clearTimeout(antwoordTimer); opnieuw(undefined, true); });
+      k.on("error", () => { clearTimeout(antwoordTimer); opnieuw("Verbindingsfout, ik probeer opnieuw...", true); });
       k.on("data", d => {
         if (k !== conn) return;
         if (d && d.s) clearTimeout(antwoordTimer);
@@ -249,7 +260,7 @@ function gsm() {
     if (status === "weg") toonVerbinding("Verbinding weg, ik probeer opnieuw te verbinden...");
     else if (status === "traag") toonVerbinding("Trage verbinding, probeer dichter bij de wifi te gaan staan.");
     if (GameRules.heartbeatExpired(leeftijd)) {
-      opnieuw("Geen reactie van de spelleider, ik probeer opnieuw...");
+      opnieuw("Geen reactie van de spelleider, ik probeer opnieuw...", true);
       return;
     }
     if (!conn.open) return;
