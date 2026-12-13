@@ -16,13 +16,21 @@ input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
 .breed{display:block;width:90%;margin:10px auto}
 .reus{padding:40px 10px;font-size:30px}
 #kop{padding:12px 60px;font-weight:700;font-size:20px}
-#vlak{position:absolute;left:0;right:0;top:52px;bottom:66px;overflow:auto}
+#vlak{position:absolute;left:0;right:0;top:52px;bottom:66px;overflow:hidden}
+#vlak p{margin:8px}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;margin:0 0 8px;padding:9px 2px;font-size:16px;background:#fff}
+.tabs button.aan{background:#ffd93d}
+.lijstje{display:grid;grid-template-columns:1fr;gap:2px;align-content:start}
+.lijstje button{margin:3px}
+button.af{background:#8892a8;opacity:.75}
 .raster{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:0 6px}
+.lijstje.vier{grid-template-columns:1fr 1fr}
 #chat{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;margin:0;background:#fff;z-index:4}
 #tandwiel{position:fixed;right:8px;top:6px;margin:0;padding:6px 10px;background:#fff;z-index:6}
 #emotes{display:none;position:fixed;bottom:66px;left:50%;transform:translateX(-50%);width:260px;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;background:#111d;border-radius:18px;z-index:5}
 #emotes button{margin:0;font-size:26px;background:#fff}
-#menu{display:none;position:fixed;inset:0;background:#163a8c;z-index:5;overflow:auto;padding:52px 10px 20px;touch-action:pan-y}
+#menu{display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:#163a8c;z-index:5;overflow:hidden;padding:52px 8px 8px}
 .rij{display:flex;align-items:center;gap:6px;background:#fff2;border-radius:12px;padding:4px 8px;margin:6px 0}
 .rij span{flex:1;text-align:left;font-weight:700}
 .rij button{padding:8px;font-size:15px;margin:2px}
@@ -39,8 +47,16 @@ input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
  #kop{padding:6px 60px}
  #vlak{top:38px;bottom:52px}
  .raster{grid-template-columns:repeat(4,1fr)}
- .reus{padding:14px}
- #bord{width:auto;height:58vh}
+ .reus{padding:12px;font-size:24px;margin:5px auto}
+ #bord{width:auto;height:calc(100vh - 155px);min-height:120px}
+ #vlak p{margin:3px}
+ #chat{bottom:4px;padding:6px 16px}
+ #bord + br{display:none}
+ #wis{position:absolute;right:10px;top:40%}
+ #menu{padding-top:8px}
+ #menu .tabs{margin-right:56px}
+ .lijstje{grid-template-columns:1fr 1fr}
+ .lijstje.vier{grid-template-columns:repeat(4,1fr)}
  .doelvlak button{height:52px}
  #stick{bottom:2%;width:56vmin;height:56vmin}
  #actie{width:46vmin;height:46vmin}
@@ -82,9 +98,6 @@ function gsm() {
   app.innerHTML = '<p style="font-size:34px;font-weight:700">PRIEM PARTY</p><input id="naam" maxlength="10" placeholder="Je naam"><button class="breed" id="ga">Meedoen</button>';
   $("ga").onclick = () => {
     naam = $("naam").value.trim() || "Speler";
-    // iPhone vraagt toestemming, en alleen meteen na een tik
-    for (const E of [window.DeviceOrientationEvent, window.DeviceMotionEvent])
-      if (E && E.requestPermission) E.requestPermission().catch(() => {});
     app.innerHTML = '<div id="kop">Verbinden...</div><div id="vlak"></div><div id="uitslag"></div><div id="menu"></div><button id="tandwiel" hidden>⚙️</button><div id="emotes"></div><button id="chat">💬 Chat</button>';
     EMOTES.forEach((t, i) => {
       const b = document.createElement("button"); b.textContent = t;
@@ -96,6 +109,15 @@ function gsm() {
     verbind();
     if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
   };
+
+  // iPhone vraagt toestemming, en alleen meteen na een tik. Enkel voor de spellen met beweging.
+  let beweging = !(window.DeviceMotionEvent && DeviceMotionEvent.requestPermission);
+  const metBeweging = spel => spel === "zwaard" || spel === "freeze";
+  function vraagBeweging() {
+    if (beweging) return;
+    Promise.all([window.DeviceOrientationEvent, window.DeviceMotionEvent].map(E => E && E.requestPermission ? E.requestPermission() : "granted"))
+      .then(a => { beweging = a.every(x => x === "granted"); if (beweging) { sleutel = ""; bouw(); pas(); } }).catch(() => {});
+  }
 
   function verbind() {
     if (weg) return;
@@ -132,8 +154,8 @@ function gsm() {
     $("tandwiel").hidden = !inMenu;
     if (!inMenu) { $("menu").style.display = "none"; $("tandwiel").textContent = "⚙️"; }
     else tekenMenu();
-    const nieuw = JSON.stringify([st.scherm, st.spel, st.view, st.leider, st.modus, st.scherm === "lobby" && st.aantal]);
-    if (nieuw !== sleutel) { sleutel = nieuw; bouw(); }
+    const nieuw = JSON.stringify([st.scherm, st.spel, st.view, st.leider, st.modus, st.scherm === "lobby" && [st.aantal, st.uit]]);
+    if (nieuw !== sleutel) { sleutel = nieuw; bouw(); pas(); }
   }
 
   function knop(ouder, label, doe, klas) {
@@ -141,9 +163,24 @@ function gsm() {
   }
   const cmd = (c, arg) => stuur({ cmd: c, arg });
 
+  // verkleint een scherm tot het past
+  function pas() {
+    for (const el of [$("vlak"), $("menu")]) {
+      if (!el) continue;
+      const kinderen = [...el.children].filter(k => !["stick", "actie", "bord"].includes(k.id));
+      let z = 1; kinderen.forEach(k => k.style.zoom = 1);
+      if ($("bord") && el.id === "vlak") continue;
+      while (el.clientHeight && el.scrollHeight > el.clientHeight + 1 && z > 0.45) { z -= 0.05; kinderen.forEach(k => k.style.zoom = z); }
+    }
+  }
+  addEventListener("resize", () => setTimeout(pas, 150));
+  let tab = "spelers";
   function tekenMenu() {
-    const m = $("menu"), boven = m.scrollTop; m.innerHTML = "<h3>Spelleider</h3>";
-    for (const p of st.spelers) {
+    const m = $("menu"); m.innerHTML = "";
+    const tabs = document.createElement("div"); tabs.className = "tabs"; m.append(tabs);
+    for (const [k, t] of [["spelers", "👥 Spelers"], ["spellen", "🎮 Spellen"], ["opties", "⚙️ Opties"]]) knop(tabs, t, () => { tab = k; tekenMenu(); }, tab === k ? "aan" : "");
+    const l = document.createElement("div"); l.className = "lijstje" + (tab === "spellen" ? " vier" : ""); m.append(l);
+    if (tab === "spelers") for (const p of st.spelers) {
       const r = document.createElement("div"); r.className = "rij";
       const n = document.createElement("span"); n.textContent = p.naam; n.style.color = p.kleur; r.append(n);
       if (p.ik) n.textContent += " (jij)";
@@ -151,16 +188,22 @@ function gsm() {
         knop(r, "⭐ Leider", () => cmd("leider", p.id));
         knop(r, "Kick", function () { if (this.dataset.zeker) cmd("kick", p.id); else { this.dataset.zeker = 1; this.textContent = "Zeker?"; } });
       }
-      m.append(r);
+      l.append(r);
     }
-    knop(m, st.slot ? "🔒 Kamer op slot (tik om te openen)" : "🔓 Kamer open (tik voor slot)", () => cmd("slot"), "breed");
-    knop(m, st.modus === "solo" ? "👤 Solo → naar multiplayer" : "👥 Multiplayer → naar solo", () => cmd(st.modus === "solo" ? "multi" : "solo"), "breed");
-    knop(m, "🤖 Robot: " + st.niveau, () => cmd("niveau"), "breed");
-    knop(m, "🏆 Toernooi: " + st.lengte + " spellen", () => cmd("lengte"), "breed");
-    knop(m, st.chat ? "💬 Chat staat aan" : "🔇 Chat staat uit", () => cmd("chat"), "breed");
-    knop(m, st.geluid ? "🔊 Geluid aan" : "🔈 Geluid uit", () => cmd("geluid"), "breed");
-    knop(m, "Scores wissen", () => cmd("reset"), "breed");
-    m.scrollTop = boven;
+    if (tab === "spellen") for (const [k, sp] of Object.entries(SPELLEN)) {
+      const aan = !st.uit.includes(k);
+      knop(l, (aan ? "✅ " : "❌ ") + sp.naam, () => cmd("wissel", k), aan ? "" : "af");
+    }
+    if (tab === "opties") {
+      knop(l, st.slot ? "🔒 Kamer op slot" : "🔓 Kamer open", () => cmd("slot"));
+      knop(l, st.modus === "solo" ? "👤 Solo (wissel)" : "👥 Multiplayer (wissel)", () => cmd(st.modus === "solo" ? "multi" : "solo"));
+      knop(l, "🤖 Robot: " + st.niveau, () => cmd("niveau"));
+      knop(l, "🏆 Toernooi: " + st.lengte + " spellen", () => cmd("lengte"));
+      knop(l, st.chat ? "💬 Chat aan" : "🔇 Chat uit", () => cmd("chat"));
+      knop(l, st.geluid ? "🔊 Geluid aan" : "🔈 Geluid uit", () => cmd("geluid"));
+      knop(l, "Scores wissen", () => cmd("reset"));
+    }
+    pas();
   }
 
   function bouw() {
@@ -172,7 +215,7 @@ function gsm() {
       if (!st.modus) { zeg("Hoe wil je spelen?", 24); knop(v, "👤 Solo (tegen de robot)", () => cmd("solo"), "breed reus"); knop(v, "👥 Multiplayer", () => cmd("multi"), "breed reus"); return; }
       const g = document.createElement("div"); g.className = "raster"; v.append(g);
       knop(g, "🏆 Toernooi", () => cmd("toernooi"));
-      for (const [k, s] of Object.entries(SPELLEN)) {
+      for (const [k, s] of Object.entries(SPELLEN).filter(([k]) => !st.uit.includes(k))) {
         const genoeg = st.modus === "solo" ? s.min < 3 : st.aantal >= s.min;
         const b = knop(g, s.naam + (genoeg ? "" : " (min. " + s.min + ")"), () => cmd("start", k));
         b.disabled = !genoeg; if (!genoeg) b.style.opacity = .45;
@@ -190,7 +233,7 @@ function gsm() {
         if (w.ploeg != null) zeg(w.ploeg ? "Ploeg ROZE: scoor LINKS" : "Ploeg BLAUW: scoor RECHTS", 22);
         zeg(spel.uitleg, 20);
         if (w.klaar) zeg("✅ Wachten op de anderen...", 22);
-        else knop(v, "👍 Ik snap het", () => stuur({ snap: 1 }), "breed reus");
+        else knop(v, "👍 Ik snap het", () => { if (metBeweging(st.spel)) vraagBeweging(); stuur({ snap: 1 }); }, "breed reus");
       }
     }
     if (w.type === "kijk" && !w.meedoen) return zeg(w.tekst || "Kijk naar het grote scherm!", 24);
@@ -207,6 +250,7 @@ function gsm() {
       return;
     }
     if (w.type === "stick") return bouwStick(v);
+    if ((w.type === "zwaard" || w.type === "schud") && !beweging) knop(v, "📱 Sta beweging toe", vraagBeweging, "breed");
     if (w.type === "zwaard") {
       zeg("Houd je gsm plat als een afstandsbediening, bovenkant naar het grote scherm.");
       knop(v, "Midden (tik als het afwijkt)", () => nul = hoek, "breed reus");
@@ -277,7 +321,7 @@ function gsm() {
     c.onpointerdown = e => { c.setPointerCapture(e.pointerId); vorige = punt(e); };
     c.onpointermove = e => { if (vorige) lijn(e); };
     c.onpointerup = c.onpointercancel = () => vorige = null;
-    knop(v, "Wis alles", () => { g.clearRect(0, 0, 400, 300); stuur({ wis: 1 }); });
+    knop(v, "Wis alles", () => { g.clearRect(0, 0, 400, 300); stuur({ wis: 1 }); }).id = "wis";
   }
 
   // sensoren: waar wijst de bovenkant van de gsm naartoe, en hoe hard wordt er geschud
@@ -322,6 +366,7 @@ function laptop() {
   const g = c.getContext("2d");
   const spelers = [], verbannen = new Set();
   const bot = { bot: true, id: "bot", naam: "Robot", kleur: "#bbbbbb", punten: 0 };
+  const uitgezet = new Set();
   let leider = null, modus = null, niveau = "normaal", slot = false, chat = true, geluid = true, lengte = 5;
   let spel = null, scherm = "lobby", deel = [], start = 0, eind = 0, winnaar = "", rij = [], ronde = 0, melding = "Verbinden...", audio, vorigeTel = 0;
   let deeltjes = [], kreten = [], bellen = [], schud = 0, S = {};
@@ -423,7 +468,7 @@ function laptop() {
   }
   function meld() {
     for (const p of spelers) {
-      const s = { naam: p.naam, kleur: p.kleur, leider: p === leider, leiderNaam: leider.naam, scherm, spel, modus, chat, aantal: spelers.length };
+      const s = { uit: [...uitgezet], naam: p.naam, kleur: p.kleur, leider: p === leider, leiderNaam: leider.naam, scherm, spel, modus, chat, aantal: spelers.length };
       if (scherm !== "lobby") s.view = view(p);
       if (p === leider) Object.assign(s, { niveau, slot, lengte, geluid, spelers: spelers.map(q => ({ id: q.id, naam: q.naam, kleur: q.kleur, ik: q === p })) });
       p.conn.send({ s });
@@ -476,11 +521,13 @@ function laptop() {
     if (cmd === "menu") { rij = []; ronde = 0; return naarLobby(); }
     if (scherm !== "lobby") return;   // alles hieronder alleen tussen de spellen
     if (cmd === "solo" || cmd === "multi") modus = cmd;
-    else if (cmd === "start" && SPELLEN[arg]) return begin(arg);
+    else if (cmd === "start" && SPELLEN[arg] && !uitgezet.has(arg)) return begin(arg);
+    else if (cmd === "wissel" && SPELLEN[arg]) { if (uitgezet.has(arg)) uitgezet.delete(arg); else if (uitgezet.size < Object.keys(SPELLEN).length - 1) uitgezet.add(arg); }
     else if (cmd === "toernooi") {
       const n = modus === "solo" ? 2 : spelers.length;
-      const kan = Object.keys(SPELLEN).filter(k => SPELLEN[k].min <= n && !(modus === "solo" && SPELLEN[k].min > 2));
+      const kan = Object.keys(SPELLEN).filter(k => !uitgezet.has(k) && SPELLEN[k].min <= n && !(modus === "solo" && SPELLEN[k].min > 2));
       if (modus !== "solo" && n < 2) return fout("Minstens 2 spelers nodig");
+      if (!kan.length) return fout("Zet eerst een spel aan");
       spelers.forEach(q => q.punten = 0); bot.punten = 0;
       rij = schudden(kan).slice(0, lengte); ronde = 1; return begin(rij[0]);
     }
@@ -506,7 +553,7 @@ function laptop() {
     deeltjes = []; kreten = []; schud = 0;
     deel.forEach((p, i) => {
       const h = i / deel.length * Math.PI * 2, basis = W * (i + 1) / (deel.length + 1);
-      Object.assign(p, { leeft: true, x: W / 2 + Math.cos(h) * 280, y: H / 2 + Math.sin(h) * 280, vx: 0, vy: 0, jx: 0, jy: 0, cd: 0, turbo: 0, sprint: 0, hoek: h + Math.PI / 2,
+      Object.assign(p, { leeft: true, x: W / 2 + Math.cos(h) * 280, y: H / 2 + Math.sin(h) * 280, vx: 0, vy: 0, jx: 0, jy: 0, lx: 1, ly: 0, cd: 0, turbo: 0, sprint: 0, hoek: h + Math.PI / 2,
         ploeg: i % 2, buit: 0, weg: 0, volume: 0, basis, doelx: basis, doely: H * 0.35, tx: basis, ty: H * 0.35 });
     });
     S = { klaar: new Set(), sporen: [], munten: [], dingen: [], goals: [0, 0], straal: 420, pauze: 0, wacht: 0 };
@@ -557,8 +604,11 @@ function laptop() {
   function actie(p) {
     if (!STICK.includes(spel) || !p.leeft || p.cd > 0) return;
     if (spel === "spoor") p.turbo = 30;
-    else { const l = Math.hypot(p.jx, p.jy); if (l < 0.2) return; p.vx += p.jx / l * 14; p.vy += p.jy / l * 14; stof(p.x, p.y, "#e8d3a8", 12, 5); }
-    p.cd = 90; p.sprint = 20; piep(520, 0.15, "triangle");
+    else {
+      // joystick los: stoot in de laatste richting
+      const rx = Math.hypot(p.jx, p.jy) > 0.2 ? p.jx : p.lx, ry = Math.hypot(p.jx, p.jy) > 0.2 ? p.jy : p.ly, l = Math.hypot(rx, ry) || 1;
+      p.vx += rx / l * 14; p.vy += ry / l * 14; stof(p.x, p.y, "#e8d3a8", 12, 5); }
+    p.cd = p.bot ? { makkelijk: 210, normaal: 150, moeilijk: 110 }[niveau] : 90; p.sprint = 20; piep(520, 0.15, "triangle");
   }
   function denkStick() {
     const mens = deel.find(p => !p.bot && p.leeft);
@@ -581,7 +631,7 @@ function laptop() {
     if (deel.includes(bot)) denkStick();
     const levend = deel.filter(p => p.leeft);
     for (const p of levend) {
-      p.cd--; p.sprint--;
+      p.cd--; p.sprint--; if (Math.hypot(p.jx, p.jy) > 0.2) { p.lx = p.jx; p.ly = p.jy; }
       if (spel === "spoor") {
         if (Math.hypot(p.jx, p.jy) > 0.3) { const v = Math.atan2(p.jy, p.jx) - p.hoek; p.hoek += Math.max(-0.07, Math.min(0.07, Math.atan2(Math.sin(v), Math.cos(v)))); }
         const stappen = p.turbo-- > 0 ? 2 : 1;
@@ -792,7 +842,7 @@ function laptop() {
   function lobby() {
     tekst("PRIEM PARTY", W / 2, 85, 110, "#ffd93d");
     tekst(!leider ? "Scan de QR-code. De eerste is spelleider!" : "⭐ Spelleider " + leider.naam + (!modus ? " kiest solo of multiplayer" : " kiest een spel") + (slot ? "  🔒" : ""), W / 2, 180, 38);
-    Object.values(SPELLEN).forEach((s, i) => {
+    Object.entries(SPELLEN).filter(([k]) => !uitgezet.has(k)).forEach(([, s], i) => {
       const x = 30 + (i % 3) * 415, y = 240 + Math.floor(i / 3) * 140;
       kaart(x, y, 390, 115, s.kleur); tekst(s.naam, x + 195, y + 38, 38);
       g.font = "500 19px Fredoka, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(s.uitleg, x + 195, y + 85, 366);
