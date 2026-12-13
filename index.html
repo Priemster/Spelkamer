@@ -87,7 +87,7 @@ button.af{background:#8892a8;opacity:.75}
  #stick{bottom:calc(2% + env(safe-area-inset-bottom,0px));width:56vmin;height:56vmin}
  #actie{bottom:calc(8% + env(safe-area-inset-bottom,0px));width:46vmin;height:46vmin}
 }
-</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js?v=958a94a"></script><script src="game-connections.js"></script><script>
+</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js?v=958a94a"></script><script src="game-connections.js"></script><script src="game-extra.js"></script><script>
 "use strict";
 const app = document.getElementById("app");
 // iPhone zoomt anders in bij snel tikken of knijpen
@@ -112,6 +112,7 @@ const SPELLEN = {
   keuken:  { naam: "Keukenchaos: Wie deed het?", duur: 0, min: 3, max: 8, kleur: "#d95d39", uitleg: "Iedereen krijgt een eigen opdracht op zijn telefoon. Kook samen en ontmasker de saboteur — of bewijs dat er geen is." },
   rendier: { naam: "Rendier Rally", actie: "SPRINT", duur: 60, min: 2, kleur: "#7c2d12", uitleg: "Stuur met joystick. Gouden cadeau = 3 punten; sneeuwpoppen kosten er 1." }
 };
+Object.assign(SPELLEN, GameExtra.SPELLEN);
 const simpel = t => String(t).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const laadScript = src => new Promise((resolve, reject) => {
   const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s);
@@ -414,6 +415,7 @@ function gsm() {
       if (w.type === "mic") { const b = knop(v, mic ? "🎤 Microfoon staat aan" : "🎤 Zet microfoon aan", () => microfoon(b), "breed"); }
       return;
     }
+    if (GameExtra.bouw(v, w, { zeg, knop, stuur })) return;
     if (w.type === "keuken") return bouwKeuken(v, w);
     if (w.type === "keukenStem") return bouwKeukenStem(v, w);
     if (w.type === "keukenUitslag") return bouwKeukenUitslag(v, w);
@@ -777,6 +779,7 @@ function laptop() {
   function spelView(p) {
     if (!deel.includes(p)) return { type: "kijk", tekst: "Je doet mee vanaf het volgende spel." };
     if (STICK.includes(spel)) return p.leeft ? { type: "stick" } : { type: "kijk", tekst: "Uit! Moedig aan met de chat." };
+    if (GameExtra.SPELLEN[spel]) return GameExtra.view(spel, S, p);
     if (spel === "keuken") return keukenView(p);
     if (spel === "zwaard") return { type: "zwaard", basis: p.basis / W };
     if (spel === "freeze") return { type: "schud" };
@@ -858,6 +861,12 @@ function laptop() {
     }
   }
 
+  // wat de extra spellen van het grote scherm mogen gebruiken
+  const extra = {
+    W, H, g, get deel() { return deel; }, get niveau() { return niveau; },
+    tekst: (...a) => tekst(...a), bol: (...a) => bol(...a), kaart: (...a) => kaart(...a), balk: (...a) => balk(...a), lijn: (...a) => lijn(...a),
+    piep: (...a) => piep(...a), stof: (...a) => stof(...a), roep: (...a) => roep(...a), meld: () => meld(), klaar: (...a) => klaar(...a)
+  };
   function invoer(p, d) {
     if (d.ping) { p.conn.send({ pong: d.ping }); return; }
     if (d.cmd) { if (p === leider) bevel(d.cmd, d.arg); return; }
@@ -877,6 +886,7 @@ function laptop() {
     const getal = v => Number.isFinite(v) ? v : 0, klem = (v, a, b) => Math.max(a, Math.min(b, getal(v)));
     if (Array.isArray(d.j)) { p.jx = klem(d.j[0], -1, 1); p.jy = klem(d.j[1], -1, 1); }
     if (d.a) actie(p);
+    if (GameExtra.SPELLEN[spel]) return GameExtra.invoer(spel, S, p, d, extra);
     if (spel === "zwaard" && Array.isArray(d.zw)) { p.doelx = klem(p.basis - getal(d.zw[0]) * W / 70, 0, W); p.doely = klem(H * 0.3 - getal(d.zw[1]) * H / 60, 0, H); }
     if (spel === "freeze" && d.schud && p.weg < 1) {
       if (S.rood && nu() - S.sinds > 600) { if (p.weg > 0) { p.weg = 0; schud = 15; piep(120, 0.4, "sawtooth"); roep("BETRAPT!", baan(p), H - 200, p.kleur); } }
@@ -995,6 +1005,7 @@ function laptop() {
     if (spel === "penalty") { S.nr = -1; deel.forEach(p => { p.laatsteSchot = null; p.laatsteDuik = null; }); }
     if (spel === "saboteur") { S.sabo = kies(deel); S.fase = "rol"; S.bar = 0; S.stemmen = new Map(); }
     if (spel === "keuken") startKeuken();
+    if (GameExtra.SPELLEN[spel]) GameExtra.init(spel, S, extra);
     meld();
   }
   function nieuwCadeau() {
@@ -1701,6 +1712,7 @@ function laptop() {
 
   function update(t) {
     if (spel === "keuken") return keukenUpdate(t);
+    if (GameExtra.SPELLEN[spel]) return GameExtra.update(spel, S, t, extra);
     const d = SPELLEN[spel].duur;
     if (d) {
       const rest = Math.ceil(d - (t - start) / 1000);
@@ -1726,9 +1738,9 @@ function laptop() {
     tekst("PRIEM PARTY", W / 2, 85, 110, "#ffd93d");
     tekst(!leider ? "Scan de QR-code. De eerste is spelleider!" : "⭐ Spelleider " + leider.naam + (!modus ? " kiest solo of multiplayer" : " kiest een spel") + (slot ? "  🔒" : "") + (kerst ? "  🎄" : ""), W / 2, 180, 38);
     Object.entries(SPELLEN).filter(([k]) => !uitgezet.has(k) && (kerst || k !== "rendier")).forEach(([, s], i) => {
-      const x = 30 + (i % 3) * 415, y = 240 + Math.floor(i / 3) * 140;
-      kaart(x, y, 390, 115, s.kleur); tekst(s.naam, x + 195, y + 38, 38);
-      g.font = "500 19px Fredoka, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(s.uitleg, x + 195, y + 85, 366);
+      const x = 30 + (i % 3) * 415, y = 232 + Math.floor(i / 3) * 105;
+      kaart(x, y, 390, 90, s.kleur); tekst(s.naam, x + 195, y + 32, 32, "#fff", false, 370);
+      g.font = "500 17px Fredoka, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(s.uitleg, x + 195, y + 68, 366);
     });
     [...spelers].sort((a, b) => b.punten - a.punten).forEach((p, i) => {
       const status = netwerkStatus(p) === "weg" ? "  🔴 weg" : netwerkStatus(p) === "traag" ? "  🟠 traag" : "  🟢";
@@ -1986,7 +1998,7 @@ function laptop() {
   }
 
   function pijlen(t) {
-    if (["teken", "penalty", "saboteur"].includes(spel)) return;
+    if (["teken", "penalty", "saboteur"].includes(spel) || GameExtra.SPELLEN[spel]) return;
     const wip = Math.sin(t / 120) * 12;
     deel.forEach(p => {
       const x = STICK.includes(spel) ? p.x : baan(p);
@@ -2023,6 +2035,7 @@ function laptop() {
       else if (spel === "penalty") penaltybeeld(t);
       else if (spel === "saboteur") sabobeeld(t);
       else if (spel === "keuken") keukenbeeld(t);
+      else if (GameExtra.SPELLEN[spel]) GameExtra.draw(spel, S, t, extra);
       else beweegbeeld(t);
       tekst(SPELLEN[spel].naam, 20, 35, 36, "#fff", true);
       const duur = SPELLEN[spel].duur;
