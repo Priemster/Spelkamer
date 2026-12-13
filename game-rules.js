@@ -115,6 +115,10 @@
     return [(basis - x) * 70, (0.3 - y) * 60];
   }
 
+  function sensorBeschikbaar(api) {
+    return typeof api === "function";
+  }
+
   function reconnectGrace(screen) {
     return screen === "lobby" ? 15000 : 45000;
   }
@@ -136,6 +140,7 @@
     connectionStatus,
     heartbeatExpired,
     zwaardDoel,
+    sensorBeschikbaar,
     reconnectGrace
   };
 });

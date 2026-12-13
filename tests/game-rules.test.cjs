@@ -92,6 +92,12 @@ test("touch aiming maps screen targets to the sword game's input coordinates", (
   assert.deepEqual(rules.zwaardDoel(0.25, 0.75, 0.8), [-35, -30]);
 });
 
+test("movement support is detected from browser capabilities, not device type", () => {
+  assert.equal(rules.sensorBeschikbaar(function DeviceOrientationEvent() {}), true);
+  assert.equal(rules.sensorBeschikbaar(undefined), false);
+  assert.equal(rules.sensorBeschikbaar(null), false);
+});
+
 test("players get longer to reconnect during an active round", () => {
   assert.equal(rules.reconnectGrace("lobby"), 15000);
   assert.equal(rules.reconnectGrace("spel"), 45000);

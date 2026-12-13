@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#2456c7"><title>Priem Party</title>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#2456c7"><title>Priem Party</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ffd93d' stroke='%23111' stroke-width='6'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='38' font-family='Arial' font-weight='700' fill='%23111'%3EP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
 <style>
@@ -20,10 +20,10 @@ button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:3
 input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
 .breed{display:block;width:90%;margin:10px auto}
 .reus{padding:40px 10px;font-size:30px}
-#kop{padding:12px 60px;font-weight:700;font-size:20px}
-#vlak{position:absolute;left:0;right:0;top:52px;bottom:66px;overflow:hidden}
+#kop{padding:calc(12px + env(safe-area-inset-top,0px)) 60px 12px;font-weight:700;font-size:20px}
+#vlak{position:absolute;left:0;right:0;top:calc(52px + env(safe-area-inset-top,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));overflow:hidden}
 #vlak p{margin:8px}
-#netwerkStatus{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:7;max-width:90%;padding:8px 14px;border:2px solid #111;border-radius:12px;background:#9b1c31;color:#fff;font-size:16px;font-weight:700;pointer-events:none}
+#netwerkStatus{position:fixed;top:calc(52px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:7;max-width:90%;padding:8px 14px;border:2px solid #111;border-radius:12px;background:#9b1c31;color:#fff;font-size:16px;font-weight:700;pointer-events:none}
 .tabs{display:flex;gap:4px}
 .tabs button{flex:1;margin:0 0 8px;padding:9px 2px;font-size:16px;background:#fff}
 .tabs button.aan{background:#ffd93d}
@@ -32,40 +32,40 @@ input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
 button.af{background:#8892a8;opacity:.75}
 .raster{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:0 6px}
 .lijstje.vier{grid-template-columns:1fr 1fr}
-#chat{position:fixed;left:50%;transform:translateX(-50%);bottom:6px;margin:0;background:#fff;z-index:4}
-#tandwiel{position:fixed;right:8px;top:6px;margin:0;padding:6px 10px;background:#fff;z-index:6}
-#emotes{display:none;position:fixed;bottom:66px;left:50%;transform:translateX(-50%);width:260px;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;background:#111d;border-radius:18px;z-index:5}
+#chat{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6px + env(safe-area-inset-bottom,0px));margin:0;background:#fff;z-index:4}
+#tandwiel{position:fixed;right:8px;top:calc(6px + env(safe-area-inset-top,0px));margin:0;padding:6px 10px;background:#fff;z-index:6}
+#emotes{display:none;position:fixed;bottom:calc(66px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);width:260px;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;background:#111d;border-radius:18px;z-index:5}
 #emotes button{margin:0;font-size:26px;background:#fff}
-#menu{display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:#163a8c;z-index:5;overflow:hidden;padding:52px 8px 8px}
+#menu{display:none;position:fixed;left:0;right:0;top:0;bottom:0;background:#163a8c;z-index:5;overflow:hidden;padding:calc(52px + env(safe-area-inset-top,0px)) 8px calc(8px + env(safe-area-inset-bottom,0px))}
 .rij{display:flex;align-items:center;gap:6px;background:#fff2;border-radius:12px;padding:4px 8px;margin:6px 0}
 .rij span{flex:1;text-align:left;font-weight:700}
 .rij button{padding:8px;font-size:15px;margin:2px}
 #uitslag{display:none;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;background:#2456c7f5;z-index:3;font-size:30px;font-weight:700}
 #uitslag b{font-size:110px;line-height:1.2}
-#stick{position:absolute;left:5%;bottom:6%;width:44vmin;height:44vmin;border-radius:50%;border:3px solid #fff7;touch-action:none}
+#stick{position:absolute;left:5%;bottom:calc(6% + env(safe-area-inset-bottom,0px));width:44vmin;height:44vmin;border-radius:50%;border:3px solid #fff7;touch-action:none}
 #knop{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:#fff}
-#actie{position:absolute;right:5%;bottom:8%;width:38vmin;height:38vmin;border-radius:50%;margin:0;touch-action:none}
+#actie{position:absolute;right:5%;bottom:calc(8% + env(safe-area-inset-bottom,0px));width:38vmin;height:38vmin;border-radius:50%;margin:0;touch-action:none}
 #actie.moe{opacity:.3}
 #bord{width:92vmin;max-width:94%;aspect-ratio:4/3;background:#fff;border:4px solid #111;border-radius:12px;touch-action:none}
 .doelvlak{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:10px;margin:10px;border:8px solid #fff;border-bottom:0}
 .doelvlak button{height:90px;margin:0;font-size:30px}
 @media (orientation:landscape){
- #kop{padding:6px 60px}
- #vlak{top:38px;bottom:52px}
+ #kop{padding:calc(6px + env(safe-area-inset-top,0px)) 60px 6px}
+ #vlak{top:calc(38px + env(safe-area-inset-top,0px));bottom:calc(52px + env(safe-area-inset-bottom,0px))}
  .raster{grid-template-columns:repeat(4,1fr)}
  .reus{padding:12px;font-size:24px;margin:5px auto}
  #bord{width:auto;height:calc(100vh - 155px);min-height:120px}
  #vlak p{margin:3px}
- #chat{bottom:4px;padding:6px 16px}
+ #chat{bottom:calc(4px + env(safe-area-inset-bottom,0px));padding:6px 16px}
  #bord + br{display:none}
  #wis{position:absolute;right:10px;top:40%}
- #menu{padding-top:8px}
+ #menu{padding-top:calc(8px + env(safe-area-inset-top,0px))}
  #menu .tabs{margin-right:56px}
  .lijstje{grid-template-columns:1fr 1fr}
  .lijstje.vier{grid-template-columns:repeat(4,1fr)}
  .doelvlak button{height:52px}
- #stick{bottom:2%;width:56vmin;height:56vmin}
- #actie{width:46vmin;height:46vmin}
+ #stick{bottom:calc(2% + env(safe-area-inset-bottom,0px));width:56vmin;height:56vmin}
+ #actie{bottom:calc(8% + env(safe-area-inset-bottom,0px));width:46vmin;height:46vmin}
 }
 </style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js"></script><script src="game-connections.js"></script><script>
 "use strict";
@@ -126,6 +126,7 @@ function gsm() {
     el.textContent = bericht;
     el.hidden = !bericht;
   };
+  let zwaardTikBediening = false;
   app.innerHTML = '<p style="font-size:34px;font-weight:700">PRIEM PARTY</p><input id="naam" maxlength="10" placeholder="Je naam"><button class="breed" id="ga">Meedoen</button>';
   $("ga").onclick = () => {
     naam = $("naam").value.trim() || "Speler";
@@ -150,19 +151,26 @@ function gsm() {
     }).catch(() => {}).finally(() => { schermSlotAanvragen = false; });
   }
 
-  // iPhone vraagt toestemming, en alleen meteen na een tik. Enkel voor de spellen met beweging.
-  let beweging = ![window.DeviceMotionEvent, window.DeviceOrientationEvent].some(E => E && E.requestPermission);
-  let bewegingsFout = "";
+  const sensoren = {
+    zwaard: { api: window.DeviceOrientationEvent, aan: GameRules.sensorBeschikbaar(window.DeviceOrientationEvent) && !window.DeviceOrientationEvent.requestPermission },
+    freeze: { api: window.DeviceMotionEvent, aan: GameRules.sensorBeschikbaar(window.DeviceMotionEvent) && !window.DeviceMotionEvent.requestPermission }
+  };
+  const bewegingsFouten = {
+    zwaard: sensoren.zwaard.api ? "" : "Bewegingssensor niet beschikbaar; gebruik de aanraakbediening.",
+    freeze: sensoren.freeze.api ? "" : "Bewegingssensor niet beschikbaar; gebruik de tikbediening."
+  };
   const metBeweging = spel => spel === "zwaard" || spel === "freeze";
-  function vraagBeweging() {
-    if (beweging) return;
-    Promise.all([window.DeviceOrientationEvent, window.DeviceMotionEvent].map(E => E && E.requestPermission ? E.requestPermission() : "granted"))
-      .then(a => {
-        beweging = a.every(x => x === "granted");
-        bewegingsFout = beweging ? "" : "Geen toestemming gekregen. Je kunt het opnieuw proberen.";
+  function vraagBeweging(spel) {
+    const sensor = sensoren[spel];
+    if (sensor.aan) return;
+    if (!sensor.api) { bouw(); pas(); return; }
+    Promise.resolve(sensor.api.requestPermission ? sensor.api.requestPermission() : "granted")
+      .then(toestemming => {
+        sensor.aan = toestemming === "granted";
+        bewegingsFouten[spel] = sensor.aan ? "" : "Geen toestemming gekregen. Je kunt de aanraakbediening gebruiken.";
         bouw(); pas();
       })
-      .catch(() => { bewegingsFout = "Toestemming aanvragen is niet gelukt. Probeer het opnieuw."; bouw(); pas(); });
+      .catch(() => { bewegingsFouten[spel] = "Toestemming aanvragen is niet gelukt. Probeer de aanraakbediening."; bouw(); pas(); });
   }
 
   function verbind() {
@@ -335,21 +343,29 @@ function gsm() {
     }
     if (st.scherm === "uitleg") {
       if (metBeweging(st.spel) && w.meedoen) {
-        if (bewegingsFout) zeg(bewegingsFout, 16);
-        const b = knop(v, beweging ? "✅ Beweging staat aan" : "📱 Zet beweging aan", vraagBeweging, "breed");
-        if (beweging) b.disabled = true;
+        const sensor = sensoren[st.spel];
+        if (bewegingsFouten[st.spel]) zeg(bewegingsFouten[st.spel], 16);
+        if (sensor.aan) {
+          const b = knop(v, "✅ Bewegingssensor staat aan", null, "breed");
+          b.disabled = true;
+        } else if (sensor.api) {
+          knop(v, "📱 Zet bewegingssensor aan", () => vraagBeweging(st.spel), "breed");
+        }
       }
       if (w.type === "mic") { const b = knop(v, mic ? "🎤 Microfoon staat aan" : "🎤 Zet microfoon aan", () => microfoon(b), "breed"); }
       return;
     }
     if (w.type === "stick") return bouwStick(v);
-    if ((w.type === "zwaard" || w.type === "schud") && !beweging) {
-      if (bewegingsFout) zeg(bewegingsFout, 16);
-      knop(v, "📱 Bewegingssensoren toestaan", vraagBeweging, "breed");
+    if ((w.type === "zwaard" || w.type === "schud") && !sensoren[st.spel].aan) {
+      if (bewegingsFouten[st.spel]) zeg(bewegingsFouten[st.spel], 16);
+      if (sensoren[st.spel].api) knop(v, "📱 Bewegingssensor inschakelen", () => vraagBeweging(st.spel), "breed");
     }
     if (w.type === "zwaard") {
-      if (!beweging) {
-        zeg("Geen bewegingssensor? Tik een vak om je zwaard te richten.", 18);
+      if (!sensoren.zwaard.aan || zwaardTikBediening) {
+        if (sensoren.zwaard.aan) {
+          knop(v, "↩️ Terug naar bewegingsbediening", () => { zwaardTikBediening = false; bouw(); pas(); }, "breed");
+        }
+        zeg("Tik een vak om je zwaard te richten.", 18);
         const doelen = ["↖️", "⬆️", "↗️", "⬅️", "🎯", "➡️", "↙️", "⬇️", "↘️"];
         const raster = document.createElement("div"); raster.className = "doelvlak"; v.append(raster);
         doelen.forEach((label, i) => {
@@ -359,6 +375,7 @@ function gsm() {
         });
       } else {
         zeg("Houd je gsm plat als een afstandsbediening, bovenkant naar het grote scherm.");
+        knop(v, "📱 Gebruik tikbediening", () => { zwaardTikBediening = true; bouw(); pas(); }, "breed");
         knop(v, "Midden (tik als het afwijkt)", () => nul = hoek, "breed reus");
       }
     }
@@ -435,7 +452,7 @@ function gsm() {
 
   // sensoren: waar wijst de bovenkant van de gsm naartoe, en hoe hard wordt er geschud
   addEventListener("deviceorientation", e => {
-    if (e.alpha == null) return;
+    if (!sensoren.zwaard.aan || zwaardTikBediening || e.alpha == null) return;
     hoek = { a: e.alpha, b: e.beta };
     if (!st || st.scherm !== "spel" || st.spel !== "zwaard") return;
     if (!nul) nul = hoek;
@@ -443,7 +460,7 @@ function gsm() {
   });
   addEventListener("devicemotion", e => {
     const v = e.acceleration;
-    if (!v || !st || st.scherm !== "spel" || st.spel !== "freeze" || Date.now() - laatstSchud < 110) return;
+    if (!sensoren.freeze.aan || !v || !st || st.scherm !== "spel" || st.spel !== "freeze" || Date.now() - laatstSchud < 110) return;
     const k = Math.hypot(v.x || 0, v.y || 0, v.z || 0);
     if (k > 11) { laatstSchud = Date.now(); stuur({ schud: k }); }
   });
