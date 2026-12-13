@@ -6,7 +6,8 @@
     stopwatch: { naam: "Stopwatch", duur: 0, min: 2, kleur: "#006d77", uitleg: "Druk op STOP op precies de gevraagde tijd." },
     touw:      { naam: "Duimoorlog", duur: 0, min: 2, kleur: "#bc4749", uitleg: "Twee ploegen: tik zo snel je kunt en trek het touw." },
     vis:       { naam: "Vissen", duur: 0, min: 2, kleur: "#1d6fa5", uitleg: "Veeg om uit te gooien, trek op bij beet en draai binnen." },
-    katapult:  { naam: "Katapult", duur: 0, min: 2, kleur: "#6a4c32", uitleg: "Trek achteruit op je gsm en laat los. Sloop de toren!" }
+    katapult:  { naam: "Katapult", duur: 0, min: 2, kleur: "#6a4c32", uitleg: "Trek achteruit op je gsm en laat los. Sloop de toren!" },
+    geheugen:  { naam: "Geheugen", duur: 0, min: 2, kleur: "#3a5a40", uitleg: "Onthoud de kleuren en tik ze na. Eén fout = eruit!" }
   };
   const NIVEAU = { makkelijk: 0, normaal: 1, moeilijk: 2 };
   const kans = a => a[Math.random() * a.length | 0];
@@ -14,7 +15,57 @@
   const besten = (c, f) => { const top = Math.max(...c.deel.map(f)); return c.deel.filter(p => f(p) === top); };
   const KLEUR3 = ["#e63946", "#ffd93d", "#2ec4ff"];
 
+  const KLEUR4 = ["#e63946", "#ffd93d", "#2ec4ff", "#3cd65c"];
+  const TOON = [262, 330, 392, 523];
+
   const spel = {
+    geheugen: {
+      init(S, c) { S.rij = [0, 0].map(() => Math.random() * 4 | 0); S.fase = "nieuw"; c.deel.forEach(p => { p.af = false; p.stap = 0; }); },
+      view: (S, p) => p.af ? { type: "kijk", tekst: "Fout! Je ligt eruit." } : { type: "geheugen", fase: S.fase, stap: p.stap, lengte: S.rij.length },
+      invoer(S, p, d, c) {
+        if (S.fase !== "tik" || p.af || p.stap >= S.rij.length || ![0, 1, 2, 3].includes(d.vak)) return;
+        if (d.vak === S.rij[p.stap]) { p.stap++; p.buit++; }
+        else { p.af = true; c.piep(120, 0.4, "sawtooth", 0.15); c.roep(p.naam + " fout!", c.W / 2, 800, p.kleur, 50); }
+        c.meld();
+      },
+      update(S, t, c) {
+        if (S.fase === "nieuw") {
+          S.rij.push(Math.random() * 4 | 0); S.fase = "kijk"; S.van = t; S.gespeeld = -1; S.aan = null;
+          c.deel.forEach(p => p.stap = 0); return c.meld();
+        }
+        if (S.fase === "kijk") {
+          // elke ronde een beetje sneller
+          const duur = Math.max(380, 800 - S.rij.length * 35), v = t - S.van - 700, i = Math.floor(v / duur);
+          S.aan = v >= 0 && i < S.rij.length && v % duur < duur * 0.7 ? S.rij[i] : null;
+          if (S.aan != null && i !== S.gespeeld) { S.gespeeld = i; c.piep(TOON[S.aan], 0.35, "triangle", 0.18); }
+          if (i >= S.rij.length) { S.fase = "tik"; S.tot = t + 4000 + S.rij.length * 1300; S.botTik = t; c.meld(); }
+          return;
+        }
+        if (t > S.botTik) {
+          S.botTik = t + 600;
+          for (const p of c.deel) if (p.bot && !p.af && p.stap < S.rij.length) {
+            if (Math.random() < [0.08, 0.04, 0.015][NIVEAU[c.niveau]]) p.af = true; else { p.stap++; p.buit++; }
+          }
+        }
+        const klaarMetTikken = c.deel.every(p => p.af || p.stap >= S.rij.length);
+        if (!klaarMetTikken && t < S.tot) return;
+        c.deel.forEach(p => { if (p.stap < S.rij.length) p.af = true; });
+        const over = c.deel.filter(p => !p.af);
+        if (over.length === 0) return c.klaar(besten(c, p => p.buit));
+        if (over.length === 1 || S.rij.length >= 15) return c.klaar(over);
+        S.fase = "nieuw";
+      },
+      draw(S, t, c) {
+        KLEUR4.forEach((k, i) => {
+          const x = c.W / 2 + (i % 2 ? 20 : -320), y = 180 + (i > 1 ? 280 : 0);
+          c.g.globalAlpha = S.aan === i ? 1 : 0.3; c.kaart(x, y, 300, 250, k); c.g.globalAlpha = 1;
+          if (S.aan === i) { c.g.strokeStyle = "#fff"; c.g.lineWidth = 14; c.g.strokeRect(x - 12, y - 12, 324, 274); }
+        });
+        c.tekst(S.fase === "tik" ? "Tik ze na! " + Math.max(0, Math.ceil((S.tot - t) / 1000)) : "Kijk goed...", c.W / 2, 90, 70, "#ffd93d");
+        c.tekst(S.rij.length + " kleuren", c.W / 2, 750, 36);
+        c.deel.forEach((p, i) => c.tekst((p.af ? "❌ " : S.fase === "tik" && p.stap >= S.rij.length ? "✅ " : "") + p.naam, i % 2 ? 1400 : 200, 180 + Math.floor(i / 2) * 75, 34, p.kleur, false, 320));
+      }
+    },
     ritme: {
       init(S, c) {
         S.noten = []; let t = 2;
@@ -282,6 +333,14 @@
       pad.onpointermove = e => { if (van && Date.now() - laatst > 50) { laatst = Date.now(); stuur({ trek: vector(e) }); } };
       pad.onpointerup = e => { if (!van) return; stuur({ trek: vector(e) }); stuur({ los: 1 }); van = null; };
       pad.onpointercancel = () => van = null;
+    } else if (w.type === "geheugen") {
+      zeg(w.fase === "tik" ? (w.stap >= w.lengte ? "Goed! ✅ Wachten..." : "Tik na: " + w.stap + " / " + w.lengte) : "Kijk naar het grote scherm...", 26);
+      const rij = document.createElement("div"); rij.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 6px"; v.append(rij);
+      KLEUR4.forEach((k, i) => {
+        const b = tik("", () => stuur({ vak: i }), k, rij); b.style.minHeight = "22vh"; b.style.margin = "0";
+        b.setAttribute("aria-label", ["rood", "geel", "blauw", "groen"][i]);
+        if (w.fase !== "tik" || w.stap >= w.lengte) { b.disabled = true; b.style.opacity = .35; }
+      });
     } else return false;
     return true;
   }
