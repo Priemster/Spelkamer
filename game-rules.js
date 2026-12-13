@@ -21,11 +21,6 @@
       normaal: { sturing: 0.75, actieKans: 0.015, actieAfstand: 300, cooldown: 180 },
       moeilijk: { sturing: 0.95, actieKans: 0.024, actieAfstand: 340, cooldown: 125 }
     },
-    bal: {
-      makkelijk: { sturing: 0.5, actieKans: 0.007, actieAfstand: 190, cooldown: 260 },
-      normaal: { sturing: 0.72, actieKans: 0.012, actieAfstand: 220, cooldown: 180 },
-      moeilijk: { sturing: 0.94, actieKans: 0.02, actieAfstand: 260, cooldown: 120 }
-    },
     munt: {
       makkelijk: { sturing: 0.52, actieKans: 0.008, actieAfstand: 250, cooldown: 260 },
       normaal: { sturing: 0.74, actieKans: 0.014, actieAfstand: 300, cooldown: 180 },

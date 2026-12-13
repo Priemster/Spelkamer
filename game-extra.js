@@ -1,11 +1,10 @@
-/* Vijf extra spellen: Ritme, Stopwatch, Touwtrekken, Vissen en Katapult. */
+/* Extra spellen: Ritme, Stopwatch, Duimoorlog, Katapult, Geheugen en Saboteur. */
 (function () {
   "use strict";
   const SPELLEN = {
     ritme:     { naam: "Ritme", duur: 0, min: 2, kleur: "#7b2cbf", uitleg: "Tik de juiste kleur als de noot op de lijn valt." },
     stopwatch: { naam: "Stopwatch", duur: 0, min: 2, kleur: "#006d77", uitleg: "Druk op STOP op precies de gevraagde tijd." },
     touw:      { naam: "Duimoorlog", duur: 0, min: 2, kleur: "#bc4749", uitleg: "Twee ploegen: tik zo snel je kunt en trek het touw." },
-    vis:       { naam: "Vissen", duur: 0, min: 2, kleur: "#1d6fa5", uitleg: "Veeg om uit te gooien, trek op bij beet en draai binnen." },
     katapult:  { naam: "Katapult", duur: 0, min: 2, kleur: "#6a4c32", uitleg: "Trek achteruit op je gsm en laat los. Sloop de toren!" },
     geheugen:  { naam: "Geheugen", duur: 0, min: 2, kleur: "#3a5a40", uitleg: "Onthoud de kleuren en tik ze na. Eén fout = eruit!" },
     saboteur:  { naam: "Saboteur", duur: 0, min: 3, kleur: "#555b6e", uitleg: "Bouw om de beurt de raket. Eén mist expres: stem die eruit!" }
@@ -103,16 +102,16 @@
         c.tekst("Raket: " + S.delen + " / " + S.nodig + " delen", c.W / 2, 710, 40);
         c.tekst("Ronde " + S.ronde + "/5", c.W - 140, 45, 40);
         const rest = Math.max(0, Math.ceil((S.tot - t) / 1000));
-        if (S.fase === "bouw" && S.wie) c.tekst(S.gedaan ? (S.laatste ? "✅ Raak!" : "❌ " + S.wie.naam + " miste!") : S.wie.naam + " bouwt... " + rest, c.W / 2, 120, 64, S.wie.kleur);
+        if (S.fase === "bouw" && S.wie) c.tekst(S.gedaan ? (S.laatste ? "✅ Raak!" : "❌ " + c.nm(S.wie) + " miste!") : c.nm(S.wie) + " bouwt... " + rest, c.W / 2, 120, 64, S.wie.kleur);
         if (S.fase === "stem") { c.tekst("Wie saboteert? Praat en stem! " + rest, c.W / 2, 100, 60, "#ffd93d"); c.tekst("Iemand missen kan ook gewoon pech zijn...", c.W / 2, 180, 30); }
         if (S.fase === "onthul") {
-          c.tekst(S.weg ? S.weg.naam + " vliegt eruit!" : "Niemand vliegt eruit", c.W / 2, 100, 64, S.weg ? S.weg.kleur : "#fff");
+          c.tekst(S.weg ? c.nm(S.weg) + " vliegt eruit!" : "Niemand vliegt eruit", c.W / 2, 100, 64, S.weg ? S.weg.kleur : "#fff");
           if (S.weg) c.tekst(S.weg === S.sabo ? "Het WAS de saboteur! 🎉" : "Dat was NIET de saboteur 😬", c.W / 2, 185, 44);
         }
         // strafblad: wie raakte en wie miste, per ronde
         c.deel.forEach((p, i) => {
           const rechts = i >= 8, x = rechts ? 1190 : 40, y = 260 + (i % 8) * 62;
-          c.tekst((S.eruit.has(p) ? "🚫 " : "") + p.naam, x, y, 30, p.kleur, true, 180);
+          c.tekst((S.eruit.has(p) ? "🚫 " : "") + c.nm(p), x, y, 30, p.kleur, true, 180);
           c.tekst(S.log.get(p).map(ok => ok ? "✅" : "❌").join(" ") || "–", x + 190, y, 26, "#fff", true, 190);
           if (S.fase === "stem" && S.stemmen.has(p)) c.tekst("🗳️", x - 20, y, 22);
         });
@@ -162,7 +161,7 @@
         });
         c.tekst(S.fase === "tik" ? "Tik ze na! " + Math.max(0, Math.ceil((S.tot - t) / 1000)) : "Kijk goed...", c.W / 2, 90, 70, "#ffd93d");
         c.tekst(S.rij.length + " kleuren", c.W / 2, 750, 36);
-        c.deel.forEach((p, i) => c.tekst((p.af ? "❌ " : S.fase === "tik" && p.stap >= S.rij.length ? "✅ " : "") + p.naam, i % 2 ? 1400 : 200, 180 + Math.floor(i / 2) * 75, 34, p.kleur, false, 320));
+        c.deel.forEach((p, i) => c.tekst((p.af ? "❌ " : S.fase === "tik" && p.stap >= S.rij.length ? "✅ " : "") + c.nm(p), i % 2 ? 1400 : 200, 180 + Math.floor(i / 2) * 75, 34, p.kleur, false, 320));
       }
     },
     ritme: {
@@ -200,7 +199,7 @@
           c.kaart(x - 130, 690, 260, 60, k);
         });
         for (const n of S.noten) { const y = 720 - (n.t - now) * 320; if (y > 60 && y < 800) c.bol(400 + n.l * 400, y, 45, KLEUR3[n.l]); }
-        c.deel.forEach(p => c.tekst(p.naam + " " + p.buit + " " + p.oordeel, baan(c, p), 850, c.deel.length > 5 ? 22 : 34, p.kleur, false, c.W / (c.deel.length + 1)));
+        c.deel.forEach(p => c.tekst(c.nm(p) + " " + p.buit + " " + p.oordeel, baan(c, p), 850, c.deel.length > 5 ? 22 : 34, p.kleur, false, c.W / (c.deel.length + 1)));
       }
     },
 
@@ -236,7 +235,7 @@
         const lijst = toon ? [...c.deel].sort((a, b) => Math.abs((a.tijd ?? 99) - S.doel) - Math.abs((b.tijd ?? 99) - S.doel)) : c.deel;
         lijst.forEach((p, i) => {
           const tekst = toon ? (p.tijd == null ? "te laat" : p.tijd.toFixed(2) + " s") + (S.winnaars.includes(p) ? "  👑" : "") : p.tijd != null ? "✅" : "...";
-          c.tekst(p.naam + ": " + tekst + "  (" + p.buit + ")", i < 8 ? (c.deel.length > 8 ? 450 : c.W / 2) : 1150, 470 + (i % 8) * 52, 38, p.kleur);
+          c.tekst(c.nm(p) + ": " + tekst + "  (" + p.buit + ")", i < 8 ? (c.deel.length > 8 ? 450 : c.W / 2) : 1150, 470 + (i % 8) * 52, 38, p.kleur);
         });
       }
     },
@@ -268,55 +267,9 @@
         c.lijn(x - 600, 450, x + 600, 450, 26, "#c9a227"); c.tekst("🎀", x, 450, 90);
         for (const ploeg of [0, 1]) c.deel.filter(p => p.ploeg === ploeg).forEach((p, i) => {
           const px = x + (ploeg ? 1 : -1) * (180 + i * 90), y = 450 + (i % 2 ? 50 : -50);
-          c.bol(px, y, 36, p.kleur); c.tekst(p.naam, px, y + (i % 2 ? 62 : -62), 26, p.kleur);
+          c.bol(px, y, 36, p.kleur); c.tekst(c.nm(p), px, y + (i % 2 ? 62 : -62), 26, p.kleur);
         });
         c.tekst("⏱ " + Math.max(0, Math.ceil(S.rest ?? 25)), c.W / 2, 110, 70, "#ffd93d");
-      }
-    },
-
-    vis: {
-      init(S, c) { S.van = null; c.deel.forEach(p => { p.vis = "gooi"; p.tot = 0; p.haal = 0; p.vangst = ""; }); },
-      view: (S, p) => ({ type: "vis", stap: p.vis, haal: p.haal, vangst: p.vangst }),
-      zet(p, stap, tot, c) { p.vis = stap; p.tot = tot; c.meld(); },
-      actie(S, p, a, t, c) {
-        if (a === "gooi" && p.vis === "gooi") { p.vangst = ""; this.zet(p, "wacht", t + 2000 + Math.random() * 4000, c); c.piep(400, 0.3, "sine"); }
-        else if (a === "trek" && p.vis === "beet") { p.haal = 0; this.zet(p, "haal", t + 5000, c); c.piep(800, 0.15); }
-        else if (a === "trek" && p.vis === "wacht") { p.vangst = "Te vroeg!"; this.zet(p, "gooi", 0, c); }
-        else if (a === "haal" && p.vis === "haal" && ++p.haal >= 8) {
-          const [naam, kg] = kans([["🐟 Voorn", 1], ["🐟 Voorn", 1], ["🐠 Baars", 2], ["🐡 Snoek", 4], ["🦈 HAAI", 8], ["🥾 Oude laars", 0]]);
-          p.buit += kg; p.vangst = naam + " (" + kg + " kg)"; c.roep(p.naam + ": " + naam, c.W / 2, 250, p.kleur, 70); c.piep(1000, 0.4, "triangle", 0.15);
-          this.zet(p, "gooi", 0, c);
-        }
-      },
-      invoer(S, p, d, c) { if (["gooi", "trek", "haal"].includes(d.vis)) this.actie(S, p, d.vis, performance.now(), c); },
-      update(S, t, c) {
-        if (S.van == null) S.van = t;
-        S.rest = 60 - (t - S.van) / 1000;
-        if (S.rest <= 0) return c.klaar(besten(c, p => p.buit));
-        for (const p of c.deel) {
-          if (p.vis === "wacht" && t > p.tot) { this.zet(p, "beet", t + 1800, c); c.piep(1200, 0.2); }
-          else if ((p.vis === "beet" || p.vis === "haal") && t > p.tot) { p.vangst = "Ontsnapt!"; this.zet(p, "gooi", 0, c); }
-          if (p.bot && t > (p.botTijd || 0)) {
-            p.botTijd = t + [700, 450, 280][NIVEAU[c.niveau]] * (0.7 + Math.random() * 0.6);
-            if (p.vis !== "wacht") this.actie(S, p, p.vis === "gooi" ? "gooi" : p.vis === "beet" ? "trek" : "haal", t, c);
-          }
-        }
-      },
-      draw(S, t, c) {
-        c.g.fillStyle = "#87ceeb"; c.g.fillRect(0, 80, c.W, 420); c.g.fillStyle = "#14619e"; c.g.fillRect(0, 500, c.W, 400);
-        c.g.fillStyle = "#8b5a2b"; c.g.fillRect(0, 440, c.W, 40);
-        c.deel.forEach(p => {
-          const x = baan(c, p), uit = p.vis !== "gooi", bij = p.vis === "beet" || p.vis === "haal";
-          c.bol(x, 405, 34, p.kleur);
-          if (uit) {
-            const y = 620 + (bij ? Math.sin(t / 50) * 20 : Math.sin(t / 400) * 6);
-            c.lijn(x, 390, x + 40, y, 3, "#fff"); c.bol(x + 40, y, 14, "#ff3b30");
-          }
-          if (p.vis === "beet") c.tekst("❗", x, 320, 80);
-          if (p.vis === "haal") c.balk(x - 60, 300, 120, p.haal / 8, "#2a9d4b");
-          c.tekst(p.naam + " " + p.buit + " kg", x, 760 + (c.deel.indexOf(p) % 2) * 55, c.deel.length > 8 ? 22 : 32, p.kleur);
-        });
-        c.tekst("⏱ " + Math.max(0, Math.ceil(S.rest ?? 60)), c.W - 120, 45, 48);
       }
     },
 
@@ -384,8 +337,8 @@
           for (let i = 1; i <= 18; i++) { x += vx; y += vy; vy += 0.35; if (i % 3 === 0 && Math.hypot(tx, ty) > 0.15) c.bol(x, y, 6, "#ffffff"); }
           c.tekst("⏱ " + Math.max(0, Math.ceil((S.tot - t) / 1000)), 230, 520, 40);
         }
-        c.tekst(S.wie.naam + " is aan de beurt", c.W / 2, 100, 50, S.wie.kleur);
-        c.deel.forEach((p, i) => c.tekst(p.naam + " " + p.buit, 30, 160 + i * 40, 28, p.kleur, true));
+        c.tekst(c.nm(S.wie) + " is aan de beurt", c.W / 2, 100, 50, S.wie.kleur);
+        c.deel.forEach((p, i) => c.tekst(c.nm(p) + " " + p.buit, 30, 160 + i * 40, 28, p.kleur, true));
       }
     }
   };
@@ -400,12 +353,6 @@
       b.onpointerdown = e => { e.preventDefault(); doe(); };
       return b;
     };
-    const veeg = (label, omhoog, doe) => {
-      const b = knop(v, label, null, "breed reus"); b.style.minHeight = "46vh"; b.style.touchAction = "none";
-      let y0 = null;
-      b.onpointerdown = e => { y0 = e.clientY; b.setPointerCapture(e.pointerId); };
-      b.onpointerup = e => { if (y0 != null && (omhoog ? y0 - e.clientY : e.clientY - y0) > 50) doe(); y0 = null; };
-    };
     if (w.type === "ritme") {
       zeg("Kijk naar het grote scherm!");
       const rij = document.createElement("div"); rij.style.cssText = "display:flex;gap:6px;padding:0 6px"; v.append(rij);
@@ -416,12 +363,6 @@
     } else if (w.type === "touw") {
       zeg(w.ploeg ? "Ploeg ROZE: trek naar RECHTS" : "Ploeg BLAUW: trek naar LINKS", 24);
       const b = tik("💪 TREK!", () => stuur({ trekTouw: 1 }), w.ploeg ? "#ff2bd6" : "#00e5ff"); b.style.minHeight = "52vh";
-    } else if (w.type === "vis") {
-      if (w.vangst) zeg(w.vangst, 24);
-      if (w.stap === "gooi") veeg("🎣 Veeg OMHOOG om uit te gooien", true, () => stuur({ vis: "gooi" }));
-      if (w.stap === "wacht") { zeg("Wacht op beet...", 28); veeg("🤫 (veeg nog niet)", false, () => stuur({ vis: "trek" })); }
-      if (w.stap === "beet") veeg("❗ BEET! Veeg OMLAAG", false, () => stuur({ vis: "trek" }));
-      if (w.stap === "haal") tik("🌀 Tik snel! " + w.haal + "/8", function () { stuur({ vis: "haal" }); });
     } else if (w.type === "kata") {
       zeg("Jouw beurt! Sleep naar achter en laat los.", 20);
       const pad = document.createElement("div"); pad.textContent = "🪨"; v.append(pad);

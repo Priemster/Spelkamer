@@ -18,6 +18,7 @@
         if (data.hallo && !player) {
           const id = String(data.hallo.id).slice(0, 12);
           const naam = String(data.hallo.naam).slice(0, 10);
+          const avatar = typeof data.hallo.avatar === "string" ? data.hallo.avatar.slice(0, 8) : "";
           if (options.banned.has(id)) return reject("kick");
 
           player = options.players.find(candidate => candidate.id === id);
@@ -30,7 +31,7 @@
 
           if (options.isLocked()) return reject("slot");
           if (!options.canJoin()) return reject("vol");
-          player = options.createPlayer(conn, id, naam, options.now());
+          player = options.createPlayer(conn, id, naam, options.now(), avatar);
           options.players.push(player);
           options.onJoin(player, false);
           return;
