@@ -315,7 +315,7 @@ function gsm() {
       }
       l.append(r);
     }
-    if (tab === "spellen") for (const [k, sp] of Object.entries(SPELLEN).filter(([k]) => st.kerst || k !== "rendier")) {
+    if (tab === "spellen") for (const [k, sp] of Object.entries(SPELLEN).filter(([k]) => k !== "keuken" && (st.kerst || k !== "rendier"))) {
       const aan = !st.uit.includes(k);
       knop(l, (aan ? "✅ " : "❌ ") + sp.naam, () => cmd("wissel", k), aan ? "" : "af");
     }
@@ -686,7 +686,7 @@ function laptop() {
     bot: true, id: "bot-" + (i + 1), naam: "Robot " + (i + 1), kleur: KLEUREN[(i + 7) % KLEUREN.length], punten: 0
   }));
   let botsInGame = [], botAantal = 0;
-  const uitgezet = new Set();
+  const uitgezet = new Set(["keuken"]);
   let leider = null, modus = null, niveau = "normaal", slot = false, chat = true, geluid = true, lengte = 5, kerst = false;
   let spel = null, scherm = "lobby", deel = [], start = 0, eind = 0, winnaar = "", rij = [], ronde = 0, melding = "Verbinden...", audio, vorigeTel = 0;
   let deeltjes = [], kreten = [], bellen = [], schud = 0, S = {};
@@ -915,7 +915,7 @@ function laptop() {
     else if (cmd === "bots" && (arg === -1 || arg === 1)) botAantal = Math.max(modus === "solo" ? 1 : 0, Math.min(15 - (modus === "solo" ? 1 : spelers.length), botAantal + arg));
     else if (cmd === "kerst") kerst = !kerst;
     else if (cmd === "start" && SPELLEN[arg] && !GameRules.disabledGames(uitgezet, ["rendier"], kerst).includes(arg)) return begin(arg);
-    else if (cmd === "wissel" && SPELLEN[arg] && (kerst || arg !== "rendier")) {
+    else if (cmd === "wissel" && SPELLEN[arg] && arg !== "keuken" && (kerst || arg !== "rendier")) {
       if (uitgezet.has(arg)) uitgezet.delete(arg);
       else {
         const actief = Object.keys(SPELLEN).filter(k => (kerst || k !== "rendier") && !uitgezet.has(k));
