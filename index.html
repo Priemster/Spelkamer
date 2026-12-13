@@ -57,6 +57,7 @@ button.af{background:#8892a8;opacity:.75}
 .keuken-ingrediënt{min-height:110px;margin:0;padding:8px;font-size:19px;white-space:normal;touch-action:none}
 .keuken-ingrediënt span{display:block;font-size:36px}
 .keuken-ingrediënt small{display:block;margin-top:4px;font-size:14px}
+.keuken-actiestap{margin:8px auto;padding:10px;border:3px solid #fff;border-radius:14px;background:#1f7a4a;font-size:26px;font-weight:700}
 .keuken-roer{display:flex;align-items:center;justify-content:center;width:min(46vmin,170px);height:min(46vmin,170px);margin:8px auto;border:5px solid #fff;border-radius:50%;background:#c66b32;font-size:64px;touch-action:none}
 .keuken-sabotage{display:flex;align-items:center;justify-content:center;gap:10px;width:90%;margin:8px auto;padding:10px;border-radius:12px;background:#102a43;font-weight:700}
 .keuken-sabotage input{width:auto;padding:0;transform:scale(1.4)}
@@ -86,7 +87,7 @@ button.af{background:#8892a8;opacity:.75}
  #stick{bottom:calc(2% + env(safe-area-inset-bottom,0px));width:56vmin;height:56vmin}
  #actie{bottom:calc(8% + env(safe-area-inset-bottom,0px));width:46vmin;height:46vmin}
 }
-</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js"></script><script src="game-connections.js"></script><script>
+</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js?v=958a94a"></script><script src="game-connections.js"></script><script>
 "use strict";
 const app = document.getElementById("app");
 // iPhone zoomt anders in bij snel tikken of knijpen
@@ -512,7 +513,9 @@ function gsm() {
     zeg("JOUW OPDRACHT · " + w.gerecht + " (" + (w.gerechtNr + 1) + "/5)", 23);
     zeg("Ingrediënt: " + w.emoji + " " + w.ingrediënt, 21);
     zeg("Gerechtvoortgang: " + w.voortgang + "/" + w.doel, 16);
-    zeg(w.soort === "snijden" ? "SNIJDEN: tik of swipe het JUISTE ingrediënt omhoog." : "ROEREN: draai met je vinger een grote cirkel over de lepel.", 19);
+    const actiestap = document.createElement("div"); actiestap.className = "keuken-actiestap";
+    actiestap.textContent = w.soort === "snijden" ? "🔪 SNIJDEN" : "🥄 ROEREN"; v.append(actiestap);
+    zeg(w.soort === "snijden" ? "Tik of swipe het JUISTE ingrediënt omhoog." : "Draai met je vinger een grote cirkel over de lepel.", 19);
     zeg("Doe dit wanneer de naald in het GROENE vak staat.", 16);
     zeg("Je hebt 4 seconden. Volg alleen deze opdracht op jouw telefoon.", 15);
     const meter = document.createElement("div"); meter.className = "keuken-meter";
