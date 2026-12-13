@@ -147,14 +147,26 @@ function gsm() {
     if (peer) peer.destroy();
     peer = new Peer();
     const mijn = peer;
-    const opnieuw = () => { if (mijn !== peer || weg) return; $("kop").textContent = "Verbinding weg, ik probeer opnieuw..."; setTimeout(() => mijn === peer && verbind(), 2000); };
+    let opnieuwTimer, antwoordTimer;
+    const opnieuw = bericht => {
+      if (mijn !== peer || weg || opnieuwTimer) return;
+      $("kop").textContent = bericht || "Verbinding weg, ik probeer opnieuw...";
+      opnieuwTimer = setTimeout(() => { opnieuwTimer = null; if (mijn === peer) verbind(); }, 2000);
+    };
     const te = setTimeout(() => { if (mijn === peer && !(conn && conn.open)) opnieuw(); }, 10000);
-    peer.on("error", opnieuw);
+    peer.on("error", () => opnieuw("Verbindingsfout, ik probeer opnieuw..."));
     peer.on("open", () => {
       const k = peer.connect(kamer); conn = k;
-      k.on("open", () => { clearTimeout(te); stuur({ hallo: { naam, id } }); });
-      k.on("close", opnieuw);
-      k.on("data", ontvang);
+      k.on("open", () => {
+        clearTimeout(te); stuur({ hallo: { naam, id } });
+        antwoordTimer = setTimeout(() => opnieuw("Geen antwoord van de spelleider, ik probeer opnieuw..."), 10000);
+      });
+      k.on("close", () => { clearTimeout(antwoordTimer); opnieuw(); });
+      k.on("error", () => { clearTimeout(antwoordTimer); opnieuw("Verbindingsfout, ik probeer opnieuw..."); });
+      k.on("data", d => {
+        if (d && d.s) clearTimeout(antwoordTimer);
+        ontvang(d);
+      });
     });
   }
   setInterval(() => stuur({ ping: Date.now() }), 3000);
@@ -428,6 +440,7 @@ function laptop() {
   peer.on("error", e => { melding = "Verbindingsprobleem (" + e.type + "). Herlaad als scannen niet lukt."; });
   peer.on("connection", conn => {
     let p;
+    conn.on("open", () => { if (p && p.conn === conn) meld(); });
     const weiger = reden => { conn.send({ weg: reden }); setTimeout(() => conn.close(), 500); };
     conn.on("data", d => {
       if (!d || typeof d !== "object") return;
