@@ -76,6 +76,16 @@ test("robot profiles scale skill separately for each game", () => {
   assert.ok(rules.botProfile("freeze", "moeilijk").snelheid > rules.botProfile("freeze", "makkelijk").snelheid);
 });
 
+test("reindeer movement has a speed cap while ice keeps a controlled glide", () => {
+  const normal = rules.rendierSnelheid(20, 0, 1, 0, false, false);
+  const ice = rules.rendierSnelheid(8, 0, 0, 0, true, false);
+  const sprint = rules.rendierSnelheid(20, 0, 1, 1, false, true);
+
+  assert.ok(Math.hypot(normal.vx, normal.vy) <= 6.500001);
+  assert.ok(Math.hypot(ice.vx, ice.vy) > 6.5 && Math.hypot(ice.vx, ice.vy) <= 8);
+  assert.ok(Math.hypot(sprint.vx, sprint.vy) <= 11);
+});
+
 test("hard penalty robot adapts to a player's previous choice", () => {
   assert.equal(rules.botPenaltyChoice("moeilijk", "keeper", 2), 2);
   assert.notEqual(rules.botPenaltyChoice("moeilijk", "shooter", 2, () => 0), 2);

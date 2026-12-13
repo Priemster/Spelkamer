@@ -93,7 +93,7 @@ const SPELLEN = {
   teken:   { naam: "Teken en raad", duur: 0, min: 2, kleur: "#00897b", uitleg: "Eén tekent op de gsm, de rest typt wat het is." },
   penalty: { naam: "Penaltyduel", duur: 0, min: 2, kleur: "#5c7c2f", uitleg: "Kies in het geheim waar je trapt of duikt." },
   saboteur:{ naam: "Saboteur", duur: 0, min: 3, kleur: "#555b6e", uitleg: "Bouw samen de raket. Eén van jullie saboteert!" },
-  rendier: { naam: "Rendier Rally", actie: "SPRINT", duur: 60, min: 2, kleur: "#7c2d12", uitleg: "Verzamel cadeaus, ontwijk sneeuwpoppen en ijs. Knop = sprint." }
+  rendier: { naam: "Rendier Rally", actie: "SPRINT", duur: 60, min: 2, kleur: "#7c2d12", uitleg: "Stuur met joystick. Gouden cadeau = 3 punten; sneeuwpoppen kosten er 1." }
 };
 const simpel = t => String(t).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const laadScript = src => new Promise((resolve, reject) => {
@@ -435,7 +435,11 @@ function gsm() {
     const los = e => { if (e.pointerId !== vinger) return; vinger = null; bol.style.transform = ""; stuur({ j: [0, 0] }); };
     stick.onpointerdown = e => { vinger = e.pointerId; stick.setPointerCapture(vinger); beweeg(e); };
     stick.onpointermove = beweeg; stick.onpointerup = stick.onpointercancel = los;
-    actie.onpointerdown = () => { if (actie.classList.contains("moe")) return; stuur({ a: 1 }); actie.classList.add("moe"); setTimeout(() => actie.classList.remove("moe"), 650); };
+    actie.onpointerdown = () => {
+      if (actie.classList.contains("moe")) return;
+      stuur({ a: 1 }); actie.classList.add("moe");
+      setTimeout(() => actie.classList.remove("moe"), st.spel === "rendier" ? 1500 : 650);
+    };
   }
 
   function bouwTeken(v, woord) {
@@ -708,14 +712,37 @@ function laptop() {
     if (spel === "bom") { S.drager = kies(deel); S.lont = start + 12000 + Math.random() * 6000; S.vrij = start + 1200; }
     if (spel === "freeze") { S.rood = false; S.sinds = start; S.wissel = start + 3000; }
     if (spel === "rendier") {
-      S.cadeaus = Array.from({ length: 18 }, () => ({ x: 90 + Math.random() * (W - 180), y: 120 + Math.random() * (H - 240) }));
-      S.sneeuwpoppen = [{ x: 360, y: 270 }, { x: 800, y: 180 }, { x: 1240, y: 270 }, { x: 360, y: 630 }, { x: 800, y: 720 }, { x: 1240, y: 630 }];
+      S.sneeuwpoppen = [
+        { x: 360, y: 270, bx: 360, by: 270, rx: 48, ry: 28, fase: 0, snelheid: 0.75 },
+        { x: 800, y: 180, bx: 800, by: 180, rx: 58, ry: 24, fase: 1.7, snelheid: 0.62 },
+        { x: 1240, y: 270, bx: 1240, by: 270, rx: 48, ry: 28, fase: 3.1, snelheid: 0.8 },
+        { x: 360, y: 630, bx: 360, by: 630, rx: 48, ry: 28, fase: 4.4, snelheid: 0.68 },
+        { x: 800, y: 720, bx: 800, by: 720, rx: 58, ry: 24, fase: 5.2, snelheid: 0.77 },
+        { x: 1240, y: 630, bx: 1240, by: 630, rx: 48, ry: 28, fase: 2.2, snelheid: 0.65 }
+      ];
       S.ijs = [{ x: 560, y: 360, r: 105 }, { x: 1050, y: 520, r: 120 }, { x: 800, y: 450, r: 80 }];
+      S.cadeaus = [];
+      for (let i = 0; i < 18; i++) {
+        const cadeau = nieuwCadeau();
+        if (cadeau) S.cadeaus.push(cadeau);
+      }
+      S.gouden = null; S.goudenVolgend = null;
     }
     if (spel === "teken") { S.volgorde = modus === "solo" ? [bot, bot, bot] : schudden(deel).slice(0, 6); S.nr = -1; S.woorden = schudden(WOORDEN); }
     if (spel === "penalty") { S.nr = -1; deel.forEach(p => { p.laatsteSchot = null; p.laatsteDuik = null; }); }
     if (spel === "saboteur") { S.sabo = kies(deel); S.fase = "rol"; S.bar = 0; S.stemmen = new Map(); }
     meld();
+  }
+  function nieuwCadeau() {
+    for (let poging = 0; poging < 30; poging++) {
+      const cadeau = { x: 90 + Math.random() * (W - 180), y: 120 + Math.random() * (H - 240) };
+      const vrijVanPoppen = S.sneeuwpoppen.every(pop => Math.hypot(pop.x - cadeau.x, pop.y - cadeau.y) >= 100);
+      const vrijVanCadeaus = (S.cadeaus || []).every(item => Math.hypot(item.x - cadeau.x, item.y - cadeau.y) >= 72);
+      const vrijVanGoud = !S.gouden || Math.hypot(S.gouden.x - cadeau.x, S.gouden.y - cadeau.y) >= 80;
+      const vrijVanSpelers = deel.every(p => Math.hypot(p.x - cadeau.x, p.y - cadeau.y) >= 90);
+      if (vrijVanPoppen && vrijVanCadeaus && vrijVanGoud && vrijVanSpelers) return cadeau;
+    }
+    return null;
   }
   // iedereen klaar: nog 3 tellen
   function allemaalKlaar() { if (deel.every(p => p.bot || S.klaar.has(p))) start = Math.min(start, nu() + 3000); }
@@ -785,7 +812,10 @@ function laptop() {
     }
     if (spel === "rendier") {
       const cadeau = S.cadeaus.reduce((dichtst, item) => !dichtst || Math.hypot(item.x - bot.x, item.y - bot.y) < Math.hypot(dichtst.x - bot.x, dichtst.y - bot.y) ? item : dichtst, null);
-      let dx = cadeau ? cadeau.x - bot.x : W / 2 - bot.x, dy = cadeau ? cadeau.y - bot.y : H / 2 - bot.y;
+      const normaalAfstand = cadeau ? Math.hypot(cadeau.x - bot.x, cadeau.y - bot.y) : Infinity;
+      const goudenAfstand = S.gouden ? Math.hypot(S.gouden.x - bot.x, S.gouden.y - bot.y) : Infinity;
+      const doel = goudenAfstand < normaalAfstand * 1.7 ? S.gouden : cadeau;
+      let dx = doel ? doel.x - bot.x : W / 2 - bot.x, dy = doel ? doel.y - bot.y : H / 2 - bot.y;
       for (const pop of S.sneeuwpoppen) {
         const px = bot.x - pop.x, py = bot.y - pop.y, afstand = Math.hypot(px, py);
         if (afstand < 115) { dx += px / (afstand || 1) * (115 - afstand) * 1.8; dy += py / (afstand || 1) * (115 - afstand) * 1.8; }
@@ -820,11 +850,10 @@ function laptop() {
         }
       } else {
         if (spel === "rendier") {
-          const opIJs = S.ijs.some(v => Math.hypot(p.x - v.x, p.y - v.y) < v.r);
-          const boost = p.turbo > 0, grip = opIJs ? 0.28 : 0.6, demping = opIJs ? 0.985 : 0.92;
-          if (boost) p.turbo--;
-          p.vx = (p.vx + p.jx * (boost ? 1.1 : grip)) * demping;
-          p.vy = (p.vy + p.jy * (boost ? 1.1 : grip)) * demping;
+          const opIJs = S.ijs.some(v => ((p.x - v.x) / v.r) ** 2 + ((p.y - v.y) / (v.r * 0.58)) ** 2 < 1);
+          const snelheid = GameRules.rendierSnelheid(p.vx, p.vy, p.jx, p.jy, opIJs, p.turbo > 0);
+          p.vx = snelheid.vx; p.vy = snelheid.vy;
+          if (p.turbo > 0) p.turbo--;
         } else {
           p.vx = (p.vx + p.jx * 0.55) * 0.92; p.vy = (p.vy + p.jy * 0.55) * 0.92;
         }
@@ -862,17 +891,39 @@ function laptop() {
     if (over.length <= 1) klaar(over);
   }
   function rendierSpel(t) {
-    if (S.cadeaus.length < 18 && Math.random() < 0.006) S.cadeaus.push({ x: 90 + Math.random() * (W - 180), y: 120 + Math.random() * (H - 240) });
+    if (S.goudenVolgend == null) S.goudenVolgend = t + 10000;
+    for (const pop of S.sneeuwpoppen) {
+      const fase = t / 1000 * pop.snelheid + pop.fase;
+      pop.x = pop.bx + Math.cos(fase) * pop.rx;
+      pop.y = pop.by + Math.sin(fase * 0.8) * pop.ry;
+    }
+    if (S.cadeaus.length < 18 && Math.random() < 0.006) {
+      const cadeau = nieuwCadeau();
+      if (cadeau) S.cadeaus.push(cadeau);
+    }
+    if (S.gouden && t >= S.gouden.vervalt) {
+      S.gouden = null; roep("Gouden cadeau gemist!", W / 2, H / 2, "#ffd93d", 38);
+    }
+    if (!S.gouden && t >= S.goudenVolgend) {
+      const cadeau = nieuwCadeau();
+      if (cadeau) {
+        S.gouden = { ...cadeau, vervalt: t + 6500 };
+        roep("GOUD CADEAU! +3", W / 2, H / 2, "#ffd93d", 58);
+        piep(880, 0.25, "triangle", 0.15);
+      }
+      S.goudenVolgend = t + 17000;
+    }
     for (const p of deel) {
       if (!p.leeft) continue;
       for (const pop of S.sneeuwpoppen) {
         const dx = p.x - pop.x, dy = p.y - pop.y, afstand = Math.hypot(dx, dy) || 1;
         if (afstand < 58 && t > (p.popTijd || 0)) {
-          p.popTijd = t + 1000;
+          p.popTijd = t + 1200;
           p.vx += dx / afstand * 7; p.vy += dy / afstand * 7;
-          p.buit = Math.max(0, p.buit - 1);
+          const verloorCadeau = p.buit > 0;
+          if (verloorCadeau) p.buit--;
           stof(p.x, p.y, "#ffffff", 16, 6); piep(180, 0.2, "triangle");
-          roep(p.buit ? "SNEEUWPOP! -1" : "SNEEUWPOP!", p.x, p.y - 48, "#9b1c31", 36);
+          roep(verloorCadeau ? "SNEEUWPOP! -1" : "SNEEUWPOP!", p.x, p.y - 48, "#9b1c31", 36);
           break;
         }
       }
@@ -881,6 +932,12 @@ function laptop() {
         S.cadeaus.splice(S.cadeaus.indexOf(cadeau), 1);
         p.buit++; stof(cadeau.x, cadeau.y, "#ffd93d", 18, 7); piep(1100, 0.12, "triangle");
         roep("+1 CADEAU!", cadeau.x, cadeau.y - 28, "#ffd93d", 40);
+      }
+      if (S.gouden && Math.hypot(p.x - S.gouden.x, p.y - S.gouden.y) < 52) {
+        const x = S.gouden.x, y = S.gouden.y;
+        p.buit += 3; S.gouden = null;
+        stof(x, y, "#ffd93d", 38, 11); piep(1560, 0.35, "triangle", 0.2);
+        roep("GOUD CADEAU! +3", x, y - 40, "#ffd93d", 52);
       }
     }
   }
@@ -1125,6 +1182,13 @@ function laptop() {
         tekst("❄️", ijs.x, ijs.y, 30);
       }
       for (const cadeau of S.cadeaus) tekst("🎁", cadeau.x, cadeau.y + Math.sin(t / 250 + cadeau.x) * 4, 38);
+      if (S.gouden) {
+        const puls = (Math.sin(t / 130) + 1) / 2;
+        g.save(); g.globalAlpha = 0.35 + puls * 0.35; g.fillStyle = "#ffd93d";
+        g.beginPath(); g.arc(S.gouden.x, S.gouden.y, 30 + puls * 8, 0, Math.PI * 2); g.fill(); g.restore();
+        tekst("🎁", S.gouden.x, S.gouden.y, 54);
+        tekst("+3", S.gouden.x, S.gouden.y + 38, 20, "#9b1c31");
+      }
       for (const pop of S.sneeuwpoppen) tekst("⛄", pop.x, pop.y, 52);
       tekst("RAAP CADEAUS • PAS OP VOOR IJS", W / 2, 44, 25, "#24627a");
     } else if (spel === "sumo") {
@@ -1158,6 +1222,15 @@ function laptop() {
       tekst(p.naam, p.x, p.y + r + 24, 26, p.kleur);
     }
     if (spel === "bal") { bol(S.bal.x, S.bal.y, 24, "#ffffff"); bol(S.bal.x, S.bal.y, 9, "#222222"); }
+    if (spel === "rendier") {
+      g.save(); g.globalAlpha = 0.9; g.fillStyle = "#102a43";
+      g.beginPath(); g.roundRect(1270, 94, 300, S.gouden ? 214 : 176, 18); g.fill(); g.restore();
+      tekst("🏆 TOP CADEAUJAGERS", 1420, 120, 23, "#ffd93d");
+      [...deel].sort((a, b) => b.buit - a.buit).slice(0, 3).forEach((p, i) => {
+        tekst(["🥇", "🥈", "🥉"][i] + " " + p.naam + "  " + p.buit, 1290, 160 + i * 34, 22, p.kleur, true, 255);
+      });
+      if (S.gouden) tekst("✨ GOUD CADEAU IS ER! ✨", 1420, 278, 18, "#ffd93d");
+    }
   }
 
   function beweegbeeld(t) {

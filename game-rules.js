@@ -86,6 +86,20 @@
     return [...result];
   }
 
+  function rendierSnelheid(vx, vy, jx, jy, opIJs, sprint) {
+    const versnelling = sprint ? 1.1 : opIJs ? 0.28 : 0.6;
+    const demping = opIJs && !sprint ? 0.985 : 0.92;
+    const maxSnelheid = sprint ? 11 : opIJs ? 8 : 6.5;
+    let nieuwX = (vx + jx * versnelling) * demping;
+    let nieuwY = (vy + jy * versnelling) * demping;
+    const snelheid = Math.hypot(nieuwX, nieuwY);
+    if (snelheid > maxSnelheid) {
+      nieuwX *= maxSnelheid / snelheid;
+      nieuwY *= maxSnelheid / snelheid;
+    }
+    return { vx: nieuwX, vy: nieuwY };
+  }
+
   function penaltyRounds(playerCount) {
     return playerCount <= 2 ? 6 : playerCount <= 4 ? playerCount * 2 : playerCount;
   }
@@ -145,6 +159,7 @@
     eligibleTournamentGames,
     selectTournamentGames,
     disabledGames,
+    rendierSnelheid,
     penaltyRounds,
     penaltyPair,
     botProfile,
