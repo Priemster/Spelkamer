@@ -935,7 +935,7 @@ function laptop() {
   }
 
   function netwerkbeeld() {
-    const problemen = deel.filter(p => netwerkStatus(p) !== "verbonden");
+    const problemen = deel.filter(p => !p.bot && netwerkStatus(p) !== "verbonden");
     if (!problemen.length) return;
     const zichtbaar = problemen.slice(0, 5);
     const hoogte = 20 + zichtbaar.length * 38 + (problemen.length > zichtbaar.length ? 30 : 0);
