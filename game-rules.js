@@ -31,6 +31,11 @@
       normaal: { sturing: 0.74, actieKans: 0.014, actieAfstand: 300, cooldown: 180 },
       moeilijk: { sturing: 0.96, actieKans: 0.022, actieAfstand: 350, cooldown: 120 }
     },
+    rendier: {
+      makkelijk: { sturing: 0.55, actieKans: 0.003, actieAfstand: 170, cooldown: 260 },
+      normaal: { sturing: 0.75, actieKans: 0.008, actieAfstand: 220, cooldown: 180 },
+      moeilijk: { sturing: 0.94, actieKans: 0.014, actieAfstand: 280, cooldown: 120 }
+    },
     zwaard: {
       makkelijk: { reactie: 0.035, aimSnelheid: 0.05, aimRuis: 190, bomAfstand: 120 },
       normaal: { reactie: 0.06, aimSnelheid: 0.08, aimRuis: 110, bomAfstand: 180 },
@@ -73,6 +78,12 @@
   function selectTournamentGames(games, disabled, mode, playerCount, length, random = Math.random) {
     return shuffle(eligibleTournamentGames(games, disabled, mode, playerCount), random)
       .slice(0, Math.max(0, Math.floor(length)));
+  }
+
+  function disabledGames(disabled, gatedGames, enabled) {
+    const result = new Set(disabled);
+    if (!enabled) gatedGames.forEach(game => result.add(game));
+    return [...result];
   }
 
   function penaltyRounds(playerCount) {
@@ -133,6 +144,7 @@
     shuffle,
     eligibleTournamentGames,
     selectTournamentGames,
+    disabledGames,
     penaltyRounds,
     penaltyPair,
     botProfile,

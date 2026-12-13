@@ -28,6 +28,15 @@ test("tournament selection respects player count and disabled games", () => {
   );
 });
 
+test("seasonal games stay hidden and out of tournaments until enabled", () => {
+  const seasonalGames = { sumo: { min: 2 }, rendier: { min: 2 } };
+  const hidden = rules.disabledGames([], ["rendier"], false);
+  const enabled = rules.disabledGames([], ["rendier"], true);
+  assert.deepEqual(rules.eligibleTournamentGames(seasonalGames, hidden, "multi", 2), ["sumo"]);
+  assert.deepEqual(rules.eligibleTournamentGames(seasonalGames, enabled, "multi", 2), ["sumo", "rendier"]);
+  assert.deepEqual(rules.disabledGames(["sumo"], ["rendier"], false), ["sumo", "rendier"]);
+});
+
 test("tournament rounds contain no repeated game and never exceed the requested length", () => {
   const rounds = rules.selectTournamentGames(games, [], "multi", 3, 3, () => 0);
   assert.equal(rounds.length, 3);
@@ -54,7 +63,7 @@ test("penalty rounds give each player the same number of shots and saves", () =>
 });
 
 test("robot profiles scale skill separately for each game", () => {
-  for (const game of ["sumo", "bom", "bal", "munt"]) {
+  for (const game of ["sumo", "bom", "bal", "munt", "rendier"]) {
     const easy = rules.botProfile(game, "makkelijk");
     const normal = rules.botProfile(game, "normaal");
     const hard = rules.botProfile(game, "moeilijk");
