@@ -60,7 +60,7 @@ button.af{background:#8892a8;opacity:.75}
  #stick{bottom:2%;width:56vmin;height:56vmin}
  #actie{width:46vmin;height:46vmin}
 }
-</style></head><body><div id="app"></div><script>
+</style></head><body><div id="app"></div><script src="game-rules.js"></script><script>
 "use strict";
 const app = document.getElementById("app");
 // iPhone zoomt anders in bij snel tikken of knijpen
@@ -87,11 +87,15 @@ const simpel = t => String(t).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/
 const laadScript = src => new Promise((resolve, reject) => {
   const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s);
 });
+async function laadBibliotheek(lokaal, extern) {
+  try { await laadScript(lokaal); }
+  catch (e) { await laadScript(extern); }
+}
 async function start() {
   try {
     await Promise.all([
-      window.Peer ? Promise.resolve() : laadScript("https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"),
-      window.QRCode ? Promise.resolve() : laadScript("https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js")
+      window.Peer ? Promise.resolve() : laadBibliotheek("vendor/peerjs.min.js", "https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"),
+      window.QRCode ? Promise.resolve() : laadBibliotheek("vendor/qrcode.min.js", "https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js")
     ]);
   } catch (e) {
     app.textContent = "Kon niet laden. Controleer je internet en herlaad.";
@@ -390,7 +394,7 @@ function gsm() {
 /* ================= LAPTOP (groot scherm) ================= */
 function laptop() {
   const W = 1600, H = 900, KLEUREN = ["#00e5ff", "#ff2bd6", "#ffe600", "#3cff6b", "#ff7a00", "#b48bff", "#ff5252", "#ffffff"];
-  const NIVEAUS = { makkelijk: 0.6, normaal: 0.8, moeilijk: 1 };
+  const NIVEAUS = ["makkelijk", "normaal", "moeilijk"];
   const WOORDEN = ["huis", "zon", "boom", "vis", "ster", "hart", "fiets", "auto", "kat", "pizza", "bril", "boot", "bloem", "sleutel", "raket", "ijsje", "gitaar", "slak", "kroon", "paraplu", "voetbal", "frietjes", "spook", "trein"];
   const c = document.createElement("canvas"), qr = document.createElement("div");
   c.className = "groot"; qr.style.cssText = "position:fixed;right:14px;bottom:14px;background:#fff;padding:8px;border:4px solid #111;border-radius:10px";
@@ -413,7 +417,7 @@ function laptop() {
   }
   const nu = () => performance.now();
   const kies = a => a[Math.random() * a.length | 0];
-  const schudden = a => [...a].sort(() => Math.random() - 0.5);
+  const schudden = GameRules.shuffle;
 
   /* ---------- verbinding ---------- */
   const peer = new Peer();
@@ -535,8 +539,8 @@ function laptop() {
       if (d.raad && p !== S.tekenaar && !S.juist.has(p) && !S.pauze) raad(p, String(d.raad).slice(0, 20));
     }
     if (spel === "penalty" && Number.isInteger(d.kies) && d.kies >= 0 && d.kies < 6 && !S.pauze) {
-      if (p === S.trapper && S.schot == null) S.schot = d.kies;
-      else if (p === S.keeper && S.duik == null) S.duik = d.kies;
+      if (p === S.trapper && S.schot == null) { S.schot = d.kies; p.laatsteSchot = d.kies; }
+      else if (p === S.keeper && S.duik == null) { S.duik = d.kies; p.laatsteDuik = d.kies; }
       else return;
       piep(600, 0.1); meld();
     }
@@ -559,18 +563,18 @@ function laptop() {
     else if (cmd === "wissel" && SPELLEN[arg]) { if (uitgezet.has(arg)) uitgezet.delete(arg); else if (uitgezet.size < Object.keys(SPELLEN).length - 1) uitgezet.add(arg); }
     else if (cmd === "toernooi") {
       const n = modus === "solo" ? 2 : spelers.length;
-      const kan = Object.keys(SPELLEN).filter(k => !uitgezet.has(k) && SPELLEN[k].min <= n && !(modus === "solo" && SPELLEN[k].min > 2));
+      const kan = GameRules.eligibleTournamentGames(SPELLEN, uitgezet, modus, n);
       if (modus !== "solo" && n < 2) return fout("Minstens 2 spelers nodig");
       if (!kan.length) return fout("Zet eerst een spel aan");
       spelers.forEach(q => q.punten = 0); bot.punten = 0;
-      rij = schudden(kan).slice(0, lengte); ronde = 1; return begin(rij[0]);
+      rij = GameRules.selectTournamentGames(SPELLEN, uitgezet, modus, n, lengte); ronde = 1; return begin(rij[0]);
     }
     else if (cmd === "kick") { const p = spelers.find(q => q.id === arg); if (p && p !== leider) { verbannen.add(p.id); p.conn.send({ weg: "kick" }); const k = p.conn; setTimeout(() => k.close(), 500); return verwijder(p); } }
     else if (cmd === "leider") { const p = spelers.find(q => q.id === arg); if (p) leider = p; }
     else if (cmd === "slot") slot = !slot;
     else if (cmd === "chat") chat = !chat;
     else if (cmd === "geluid") geluid = !geluid;
-    else if (cmd === "niveau") { const n = Object.keys(NIVEAUS); niveau = n[(n.indexOf(niveau) + 1) % 3]; }
+    else if (cmd === "niveau") niveau = NIVEAUS[(NIVEAUS.indexOf(niveau) + 1) % NIVEAUS.length];
     else if (cmd === "lengte") lengte = lengte === 3 ? 5 : lengte === 5 ? 8 : 3;
     else if (cmd === "reset") { spelers.forEach(q => q.punten = 0); bot.punten = 0; }
     meld();
@@ -583,7 +587,8 @@ function laptop() {
     const groep = [...spelers];
     if (modus === "solo") { if (SPELLEN[naam].min > 2) return fout("Saboteur kan niet solo"); groep.length = 0; groep.push(leider, bot); }
     if (groep.length < SPELLEN[naam].min) return fout("Minstens " + SPELLEN[naam].min + " spelers nodig");
-    spel = naam; deel = groep; scherm = "uitleg"; start = nu() + 45000;   // uiterlijk na 45 s begint het sowieso vorigeTel = 0;
+    spel = naam; deel = groep; scherm = "uitleg"; start = nu() + 45000;   // uiterlijk na 45 s begint het sowieso
+    vorigeTel = 0;
     deeltjes = []; kreten = []; schud = 0;
     deel.forEach((p, i) => {
       const h = i / deel.length * Math.PI * 2, basis = W * (i + 1) / (deel.length + 1);
@@ -595,7 +600,7 @@ function laptop() {
     if (spel === "bom") { S.drager = kies(deel); S.lont = start + 12000 + Math.random() * 6000; S.vrij = start + 1200; }
     if (spel === "freeze") { S.rood = false; S.sinds = start; S.wissel = start + 3000; }
     if (spel === "teken") { S.volgorde = modus === "solo" ? [bot, bot, bot] : schudden(deel).slice(0, 6); S.nr = -1; S.woorden = schudden(WOORDEN); }
-    if (spel === "penalty") S.nr = -1;
+    if (spel === "penalty") { S.nr = -1; deel.forEach(p => { p.laatsteSchot = null; p.laatsteDuik = null; }); }
     if (spel === "saboteur") { S.sabo = kies(deel); S.fase = "rol"; S.bar = 0; S.stemmen = new Map(); }
     meld();
   }
@@ -642,24 +647,27 @@ function laptop() {
       // joystick los: stoot in de laatste richting
       const rx = Math.hypot(p.jx, p.jy) > 0.2 ? p.jx : p.lx, ry = Math.hypot(p.jx, p.jy) > 0.2 ? p.jy : p.ly, l = Math.hypot(rx, ry) || 1;
       p.vx += rx / l * 14; p.vy += ry / l * 14; stof(p.x, p.y, "#e8d3a8", 12, 5); }
-    p.cd = p.bot ? { makkelijk: 210, normaal: 150, moeilijk: 110 }[niveau] : 90; p.sprint = 20; piep(520, 0.15, "triangle");
+    p.cd = p.bot ? GameRules.botProfile(spel, niveau).cooldown : 90; p.sprint = 20; piep(520, 0.15, "triangle");
   }
   function denkStick() {
     const mens = deel.find(p => !p.bot && p.leeft);
     if (!bot.leeft || !mens) return;
+    const profiel = GameRules.botProfile(spel, niveau);
     if (spel === "spoor") {
       const vrij = h => { for (let d = 14; d < 160; d += 6) { const x = bot.x + Math.cos(h) * d, y = bot.y + Math.sin(h) * d; if (x < 0 || x > W || y < 0 || y > H || S.sporen.some(q => Math.abs(q.x - x) < 9 && Math.abs(q.y - y) < 9)) return d; } return 160; };
-      let h = bot.hoek; for (const v of [-1, -0.5, 0.5, 1]) if (vrij(bot.hoek + v) > vrij(h) + 10) h = bot.hoek + v;
-      bot.jx = Math.cos(h); bot.jy = Math.sin(h); return;
+      let h = bot.hoek; for (const v of [-1, -0.5, 0.5, 1]) if (vrij(bot.hoek + v) > vrij(h) + 10) h = bot.hoek + Math.sign(v) * profiel.bocht;
+      bot.jx = Math.cos(h); bot.jy = Math.sin(h);
+      if (bot.cd <= 0 && vrij(h) > profiel.turboOpen && Math.random() < profiel.turboKans) actie(bot);
+      return;
     }
     let dx = mens.x - bot.x, dy = mens.y - bot.y;
     if (spel === "bal") { const b = S.bal, achter = bot.x > b.x + 30; dx = b.x + (achter ? -20 : 110) - bot.x; dy = b.y + (achter ? 0 : bot.y < b.y ? -70 : 70) - bot.y; }
     if (spel === "munt" && S.munten.length) { const m = S.munten.reduce((a, b) => Math.hypot(a.x - bot.x, a.y - bot.y) < Math.hypot(b.x - bot.x, b.y - bot.y) ? a : b); dx = m.x - bot.x; dy = m.y - bot.y; }
     if (spel === "bom" && S.drager !== bot) { dx = -dx; dy = -dy; if (bot.x < 150 || bot.x > W - 150 || bot.y < 150 || bot.y > H - 150) { const t = dx; dx = W / 2 - bot.x + dy; dy = H / 2 - bot.y - t; } }
     if (spel === "sumo" && Math.hypot(bot.x - W / 2, bot.y - H / 2) > S.straal * 0.7) { dx = W / 2 - bot.x; dy = H / 2 - bot.y; }
-    const l = Math.hypot(dx, dy) || 1, k = NIVEAUS[niveau];
-    bot.jx = dx / l * k; bot.jy = dy / l * k;
-    if (l < 220 && Math.random() < 0.012 * k) actie(bot);
+    const l = Math.hypot(dx, dy) || 1;
+    bot.jx = dx / l * profiel.sturing; bot.jy = dy / l * profiel.sturing;
+    if (l < profiel.actieAfstand && bot.cd <= 0 && Math.random() < profiel.actieKans) actie(bot);
   }
   function stickSpel(t) {
     if (deel.includes(bot)) denkStick();
@@ -733,15 +741,28 @@ function laptop() {
   /* ---------- bewegingsspellen ---------- */
   const baan = p => W * (deel.indexOf(p) + 1) / (deel.length + 1);
   function zwaard(t) {
+    const profiel = GameRules.botProfile("zwaard", niveau);
     if (--S.wacht <= 0) {
       const bom = Math.random() < 0.16, x = W * (0.12 + Math.random() * 0.76);
       S.dingen.push({ t: bom ? "BOM" : kies(["EXAMEN", "HUISWERK", "MAANDAG", "STRESS", "TOETS", "WEKKER", "RECLAME", "REGEN"]), bom, x, y: H + 30, vx: (W / 2 - x) / 320, vy: -14 - Math.random() * 3 });
       S.wacht = Math.max(22, 55 - deel.length * 5);
     }
-    if (deel.includes(bot)) { const d = S.dingen.find(d => !d.bom && d.y < H * 0.8); if (d) { bot.doelx = d.x + Math.sin(t / 90) * 130; bot.doely += (d.y - bot.doely) * 0.04 * NIVEAUS[niveau]; } }
+    if (deel.includes(bot)) {
+      const woorden = S.dingen.filter(d => !d.bom && d.y < H * 0.8);
+      const bommen = S.dingen.filter(d => d.bom);
+      const gevaar = d => bommen.reduce((min, b) => Math.min(min, Math.hypot(d.x - b.x, d.y - b.y)), Infinity);
+      const d = woorden.reduce((best, item) => {
+        const score = Math.hypot(item.x - bot.tx, item.y - bot.ty) + Math.max(0, profiel.bomAfstand - gevaar(item)) * 2;
+        return !best || score < best.score ? { item, score } : best;
+      }, null)?.item;
+      if (d) {
+        bot.doelx = d.x + Math.sin(t / 120) * profiel.aimRuis;
+        bot.doely += (d.y - bot.doely) * profiel.reactie;
+      }
+    }
     for (const p of deel) {
       const ox = p.tx, oy = p.ty;
-      p.tx += (p.doelx - p.tx) * (p.bot ? 0.08 * NIVEAUS[niveau] : 0.5); p.ty += (p.doely - p.ty) * (p.bot ? 0.2 : 0.5);
+      p.tx += (p.doelx - p.tx) * (p.bot ? profiel.aimSnelheid : 0.5); p.ty += (p.doely - p.ty) * (p.bot ? profiel.aimSnelheid : 0.5);
       if (Math.hypot(p.tx - ox, p.ty - oy) < 7) continue;
       S.dingen = S.dingen.filter(d => {
         for (let j = 0; j <= 1; j += 0.2) for (let i = 0.35; i <= 1.01; i += 0.04) {
@@ -758,17 +779,19 @@ function laptop() {
     S.dingen = S.dingen.filter(d => { d.x += d.vx; d.y += d.vy; d.vy += 0.17; return d.y < H + 60; });
   }
   function freeze(t) {
+    const profiel = GameRules.botProfile("freeze", niveau);
     if (t > S.wissel) {
       S.rood = !S.rood; S.sinds = t; S.wissel = t + (S.rood ? 1500 + Math.random() * 1500 : 1500 + Math.random() * 3000);
       piep(S.rood ? 200 : 800, 0.3, "triangle", 0.2);
     }
-    if (deel.includes(bot) && !S.rood) bot.weg += 0.0016 * NIVEAUS[niveau];
+    if (deel.includes(bot) && !S.rood) bot.weg += profiel.snelheid;
     const eerst = deel.reduce((a, b) => b.weg > a.weg ? b : a);
     if (eerst.weg >= 1) klaar([eerst]);
   }
   function schreeuw(t) {
+    const profiel = GameRules.botProfile("schreeuw", niveau);
     for (const p of deel) {
-      if (p.bot) p.weg += 0.0014 * NIVEAUS[niveau];
+      if (p.bot) p.weg += profiel.snelheid;
       else if (p.volume > 0.12 && t - p.volumeTijd < 400) { p.weg += p.volume * 0.0033; stof(baan(p), H - 90 - p.weg * (H - 220), "#ff7a00", 1, 3); }
     }
     const eerst = deel.reduce((a, b) => b.weg > a.weg ? b : a);
@@ -815,15 +838,20 @@ function laptop() {
   /* ---------- penalty's ---------- */
   function volgendePenalty() {
     S.nr++; S.pauze = 0; S.schot = S.duik = null; S.bal = null;
-    const n = deel.length, rondes = n <= 2 ? 6 : n <= 4 ? n * 2 : n;
-    if (S.nr >= rondes) return klaar(beste(p => p.buit));
-    S.trapper = deel[S.nr % n]; S.keeper = deel[(S.nr + 1) % n]; S.tot = nu() + 10000; meld();
+    if (S.nr >= GameRules.penaltyRounds(deel.length)) return klaar(beste(p => p.buit));
+    [S.trapper, S.keeper] = GameRules.penaltyPair(deel, S.nr); S.tot = nu() + 10000; meld();
   }
   function penalty(t) {
     if (S.nr < 0) return volgendePenalty();
     if (S.pauze) { if (t > S.pauze) volgendePenalty(); return; }
-    if (S.trapper.bot && S.schot == null) S.schot = Math.random() * 6 | 0;
-    if (S.keeper.bot && S.duik == null) S.duik = Math.random() * 6 | 0;
+    if (S.trapper.bot && S.schot == null) {
+      S.schot = GameRules.botPenaltyChoice(niveau, "shooter", S.keeper.laatsteDuik);
+      S.trapper.laatsteSchot = S.schot;
+    }
+    if (S.keeper.bot && S.duik == null) {
+      S.duik = GameRules.botPenaltyChoice(niveau, "keeper", S.trapper.laatsteSchot);
+      S.keeper.laatsteDuik = S.duik;
+    }
     if ((S.schot == null || S.duik == null) && t < S.tot) return;
     if (S.schot == null) S.schot = Math.random() * 6 | 0;
     if (S.duik == null) S.duik = 4;
