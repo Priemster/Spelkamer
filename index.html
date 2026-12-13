@@ -281,6 +281,9 @@ function gsm() {
   function knop(ouder, label, doe, klas) {
     const b = document.createElement("button"); b.textContent = label; if (klas) b.className = klas; b.onclick = doe; ouder.append(b); return b;
   }
+  function voegTekst(ouder, tekst, groot) {
+    const p = document.createElement("p"); p.textContent = tekst; if (groot) p.style.fontSize = groot + "px"; ouder.append(p); return p;
+  }
   const cmd = (c, arg) => stuur({ cmd: c, arg });
 
   // verkleint een scherm tot het past
@@ -338,7 +341,7 @@ function gsm() {
   function bouw() {
     if (keukenTicker) { clearInterval(keukenTicker); keukenTicker = null; }
     const v = $("vlak"), w = st.view || {}; v.innerHTML = ""; nul = null;
-    const zeg = (t, groot) => { const p = document.createElement("p"); p.textContent = t; if (groot) p.style.fontSize = groot + "px"; v.append(p); return p; };
+    const zeg = (t, groot) => voegTekst(v, t, groot);
     $("chat").hidden = !st.chat;
     if (st.scherm === "lobby") {
       if (latentie != null) zeg(latentie < 180 ? "📶 Goede verbinding (" + latentie + " ms)" : latentie < 500 ? "📶 Trage verbinding (" + latentie + " ms)" : "📶 Zwakke verbinding (" + latentie + " ms)", 18);
@@ -496,9 +499,9 @@ function gsm() {
 
   function bouwKeuken(v, w) {
     const rol = document.createElement("div"); rol.className = "keuken-rol"; rol.textContent = w.rolLabel; v.append(rol);
-    if (w.event === "stroom") zeg("⚡ Stroompanne! Blijf doorgaan met koken.", 17);
-    else if (w.event === "wissel") zeg("🔄 Postwissel! De volgende opdracht verandert.", 17);
-    if (w.vip) zeg("⭐ VIP-bestelling: dit gerecht telt dubbel.", 17);
+    if (w.event === "stroom") voegTekst(v, "⚡ Stroompanne! Blijf doorgaan met koken.", 17);
+    else if (w.event === "wissel") voegTekst(v, "🔄 Postwissel! De volgende opdracht verandert.", 17);
+    if (w.vip) voegTekst(v, "⭐ VIP-bestelling: dit gerecht telt dubbel.", 17);
     const timer = document.createElement("p"); timer.className = "keuken-timer"; v.append(timer);
     const ontvangenOp = Date.now();
     const updateTimer = () => {
@@ -508,16 +511,16 @@ function gsm() {
       timer.textContent = (w.taak && !w.ingediend ? "⏱ Jouw opdracht: " + taakSeconden + " s · " : "") + "Ronde: " + ronde;
     };
     updateTimer(); keukenTicker = setInterval(updateTimer, 250);
-    if (w.ingediend) { zeg("✅ In de pan! Wacht op de volgende opdracht.", 22); return; }
-    if (!w.taak) { zeg("Je persoonlijke opdracht verschijnt hier vanzelf. Iedereen krijgt een andere taak.", 18); return; }
-    zeg("JOUW OPDRACHT · " + w.gerecht + " (" + (w.gerechtNr + 1) + "/5)", 23);
-    zeg("Ingrediënt: " + w.emoji + " " + w.ingrediënt, 21);
-    zeg("Gerechtvoortgang: " + w.voortgang + "/" + w.doel, 16);
+    if (w.ingediend) { voegTekst(v, "✅ In de pan! Wacht op de volgende opdracht.", 22); return; }
+    if (!w.taak) { voegTekst(v, "Je persoonlijke opdracht verschijnt hier vanzelf. Iedereen krijgt een andere taak.", 18); return; }
+    voegTekst(v, "JOUW OPDRACHT · " + w.gerecht + " (" + (w.gerechtNr + 1) + "/5)", 23);
+    voegTekst(v, "Ingrediënt: " + w.emoji + " " + w.ingrediënt, 21);
+    voegTekst(v, "Gerechtvoortgang: " + w.voortgang + "/" + w.doel, 16);
     const actiestap = document.createElement("div"); actiestap.className = "keuken-actiestap";
     actiestap.textContent = w.soort === "snijden" ? "🔪 SNIJDEN" : "🥄 ROEREN"; v.append(actiestap);
-    zeg(w.soort === "snijden" ? "Tik of swipe het JUISTE ingrediënt omhoog." : "Draai met je vinger een grote cirkel over de lepel.", 19);
-    zeg("Doe dit wanneer de naald in het GROENE vak staat.", 16);
-    zeg("Je hebt 4 seconden. Volg alleen deze opdracht op jouw telefoon.", 15);
+    voegTekst(v, w.soort === "snijden" ? "Tik of swipe het JUISTE ingrediënt omhoog." : "Draai met je vinger een grote cirkel over de lepel.", 19);
+    voegTekst(v, "Doe dit wanneer de naald in het GROENE vak staat.", 16);
+    voegTekst(v, "Je hebt 4 seconden. Volg alleen deze opdracht op jouw telefoon.", 15);
     const meter = document.createElement("div"); meter.className = "keuken-meter";
     const naald = document.createElement("span"); naald.className = "keuken-naald";
     naald.style.animationDelay = "-" + (Math.max(0, w.sindsStart || 0) % 1200) + "ms";
@@ -534,7 +537,7 @@ function gsm() {
       if (ingediend) return;
       ingediend = true;
       stuur({ keukenActie: { taakId: w.taakId, keuze, saboteer: !!saboteer && saboteer.checked } });
-      zeg("✅ In de pan! Wacht op de volgende opdracht.", 22);
+      voegTekst(v, "✅ In de pan! Wacht op de volgende opdracht.", 22);
     };
     if (w.soort === "snijden") {
       const opties = document.createElement("div"); opties.className = "keuken-ingrediënten"; v.append(opties);
@@ -567,7 +570,7 @@ function gsm() {
       roer.onpointerup = e => {
         if (e.pointerId !== pointer) return;
         if (gedraaid >= Math.PI * 1.5) verstuur(0);
-        else zeg("Maak een groter rondje om te roeren.", 18);
+        else voegTekst(v, "Maak een groter rondje om te roeren.", 18);
         pointer = null;
       };
       roer.onpointercancel = () => pointer = null;
@@ -576,7 +579,7 @@ function gsm() {
 
   function bouwKeukenStem(v, w) {
     const rol = document.createElement("div"); rol.className = "keuken-rol"; rol.textContent = w.rolLabel; v.append(rol);
-    zeg(w.gestemd ? "✅ Stem opgeslagen. Wacht op de onthulling…" : "Tik op de naam van wie je verdenkt. Denk je dat er geen saboteur is? Kies ‘Geen saboteur’.", 20);
+    voegTekst(v, w.gestemd ? "✅ Stem opgeslagen. Wacht op de onthulling…" : "Tik op de naam van wie je verdenkt. Denk je dat er geen saboteur is? Kies ‘Geen saboteur’.", 20);
     const timer = document.createElement("p"); timer.className = "keuken-timer"; v.append(timer);
     const ontvangenOp = Date.now();
     const updateTimer = () => {
@@ -590,22 +593,22 @@ function gsm() {
   }
 
   function bouwKeukenUitslag(v, w) {
-    zeg(w.fase === "stemOnthullen" ? "🗳️ Dit zijn de stemmen" : w.fase === "rollen" ? "🕵️ De onthulling" :
+    voegTekst(v, w.fase === "stemOnthullen" ? "🗳️ Dit zijn de stemmen" : w.fase === "rollen" ? "🕵️ De onthulling" :
       w.fase === "statistiek" ? "📊 Keukenstatistiek" : "🏆 Ronde afgelopen", 25);
     if (w.fase === "stemOnthullen") {
-      w.stemmen.forEach(p => zeg(p.naam + ": " + p.aantal + " stem" + (p.aantal === 1 ? "" : "men"), 18));
-      zeg("Geen saboteur: " + w.geenStemmen + " stem" + (w.geenStemmen === 1 ? "" : "men"), 18);
+      w.stemmen.forEach(p => voegTekst(v, p.naam + ": " + p.aantal + " stem" + (p.aantal === 1 ? "" : "men"), 18));
+      voegTekst(v, "Geen saboteur: " + w.geenStemmen + " stem" + (w.geenStemmen === 1 ? "" : "men"), 18);
     }
-    if (w.fase === "rollen") zeg(w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 21);
+    if (w.fase === "rollen") voegTekst(v, w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 21);
     if (w.fase === "statistiek") {
-      zeg(w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 18);
-      zeg(w.statistiek, 19);
-      zeg("Gerechten klaar: " + w.gerechten + "/5 · VIP-gerechten: " + w.vipGerechten, 18);
+      voegTekst(v, w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 18);
+      voegTekst(v, w.statistiek, 19);
+      voegTekst(v, "Gerechten klaar: " + w.gerechten + "/5 · VIP-gerechten: " + w.vipGerechten, 18);
     }
     if (w.fase === "einde") {
-      zeg(w.winnaar, 21);
-      w.scores.forEach(p => zeg(p.naam + " — " + p.ronde + " rondepunten · " + p.totaal + " totaal", 17));
-      zeg(w.statistiek, 16);
+      voegTekst(v, w.winnaar, 21);
+      w.scores.forEach(p => voegTekst(v, p.naam + " — " + p.ronde + " rondepunten · " + p.totaal + " totaal", 17));
+      voegTekst(v, w.statistiek, 16);
     }
   }
 
@@ -707,7 +710,7 @@ function laptop() {
 
   /* ---------- verbinding ---------- */
   const peer = new Peer();
-  peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id + "&v=f219d50", width: 160, height: 160 }); });
+  peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id + "&v=renderfix-1", width: 160, height: 160 }); });
   peer.on("disconnected", () => setTimeout(() => !peer.destroyed && peer.reconnect(), 2000));
   peer.on("error", e => { melding = "Verbindingsprobleem (" + e.type + "). Herlaad als scannen niet lukt."; });
   GameConnections.bindRoomConnections(peer, {
