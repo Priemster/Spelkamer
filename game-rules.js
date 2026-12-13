@@ -53,6 +53,7 @@
     }
   };
   const MAX_SPELERS = 15;
+  const HEARTBEAT_TIMEOUT = 10000;
 
   function shuffle(items, random = Math.random) {
     const result = [...items];
@@ -106,6 +107,14 @@
     return "verbonden";
   }
 
+  function heartbeatExpired(age) {
+    return age >= HEARTBEAT_TIMEOUT;
+  }
+
+  function zwaardDoel(basis, x, y) {
+    return [(basis - x) * 70, (0.3 - y) * 60];
+  }
+
   function reconnectGrace(screen) {
     return screen === "lobby" ? 15000 : 45000;
   }
@@ -125,6 +134,8 @@
     botProfile,
     botPenaltyChoice,
     connectionStatus,
+    heartbeatExpired,
+    zwaardDoel,
     reconnectGrace
   };
 });
