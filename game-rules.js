@@ -52,6 +52,7 @@
       moeilijk: { voorspellen: true }
     }
   };
+  const MAX_SPELERS = 15;
 
   function shuffle(items, random = Math.random) {
     const result = [...items];
@@ -109,7 +110,13 @@
     return screen === "lobby" ? 15000 : 45000;
   }
 
+  function heeftPlek(aantal) {
+    return aantal < MAX_SPELERS;
+  }
+
   return {
+    MAX_SPELERS,
+    heeftPlek,
     shuffle,
     eligibleTournamentGames,
     selectTournamentGames,

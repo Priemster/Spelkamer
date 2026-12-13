@@ -411,7 +411,7 @@ function gsm() {
 
 /* ================= LAPTOP (groot scherm) ================= */
 function laptop() {
-  const W = 1600, H = 900, KLEUREN = ["#00e5ff", "#ff2bd6", "#ffe600", "#3cff6b", "#ff7a00", "#b48bff", "#ff5252", "#ffffff"];
+  const W = 1600, H = 900, KLEUREN = ["#00e5ff", "#ff2bd6", "#ffe600", "#3cff6b", "#ff7a00", "#b48bff", "#ff5252", "#ffffff", "#76ff03", "#00bfa5", "#ff80ab", "#40c4ff", "#d500f9", "#c6ff00", "#ffab40"];
   const NIVEAUS = ["makkelijk", "normaal", "moeilijk"];
   const WOORDEN = ["huis", "zon", "boom", "vis", "ster", "hart", "fiets", "auto", "kat", "pizza", "bril", "boot", "bloem", "sleutel", "raket", "ijsje", "gitaar", "slak", "kroon", "paraplu", "voetbal", "frietjes", "spook", "trein"];
   const c = document.createElement("canvas"), qr = document.createElement("div");
@@ -459,6 +459,7 @@ function laptop() {
         p = spelers.find(q => q.id === id);
         if (p) { p.conn = conn; p.gezien = nu(); p.verbindingWegSinds = null; return meld(); }   // terug na wegvallen: score blijft
         if (slot) return weiger("slot");
+        if (!GameRules.heeftPlek(spelers.length)) return weiger("vol");
         const kleur = KLEUREN.find(k => !spelers.some(q => q.kleur === k));
         if (!kleur) return weiger("vol");
         p = { conn, id, naam, kleur, punten: 0, gezien: nu(), verbindingWegSinds: null };
@@ -664,7 +665,11 @@ function laptop() {
   /* ---------- joystickspellen ---------- */
   function aftrap() {
     S.bal = { x: W / 2, y: H / 2, vx: 0, vy: 0 };
-    deel.forEach((p, i) => { p.ploeg = i % 2; Object.assign(p, { x: p.ploeg ? W - 350 : 350, y: H / 2 + ((i >> 1) - (Math.ceil(deel.length / 2) - 1) / 2) * 230, vx: 0, vy: 0 }); });
+    deel.forEach((p, i) => {
+      p.ploeg = i % 2;
+      const ploeggenoten = deel.filter(q => q.ploeg === p.ploeg), plek = ploeggenoten.indexOf(p);
+      Object.assign(p, { x: p.ploeg ? W - 350 : 350, y: H / 2 + (plek - (ploeggenoten.length - 1) / 2) * 70, vx: 0, vy: 0 });
+    });
   }
   function actie(p) {
     if (!STICK.includes(spel) || !p.leeft || p.cd > 0) return;
@@ -937,7 +942,8 @@ function laptop() {
     });
     [...spelers].sort((a, b) => b.punten - a.punten).forEach((p, i) => {
       const status = netwerkStatus(p) === "weg" ? "  🔴 weg" : netwerkStatus(p) === "traag" ? "  🟠 traag" : "  🟢";
-      tekst((p === leider ? "⭐ " : "") + p.naam + "  " + p.punten + status, 1320, 260 + i * 52, 36, p.kleur, true, 260);
+      const veelSpelers = spelers.length > 8, kolom = veelSpelers ? Math.floor(i / 8) : 0, rij = veelSpelers ? i % 8 : i;
+      tekst((p === leider ? "⭐ " : "") + p.naam + "  " + p.punten + status, veelSpelers ? 1280 + kolom * 155 : 1320, 260 + rij * (veelSpelers ? 44 : 52), veelSpelers ? 18 : 36, p.kleur, true, veelSpelers ? 150 : 260);
     });
     if (melding) tekst(melding, W / 2, 218, 26, "#ffb3b3");
     tekst(audio ? "" : "Klik op dit scherm voor geluid", 640, H - 30, 26);

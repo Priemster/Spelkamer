@@ -11,6 +11,12 @@ const games = {
   bal: { min: 2 }
 };
 
+test("multiplayer rooms allow up to 15 players", () => {
+  assert.equal(rules.MAX_SPELERS, 15);
+  assert.equal(rules.heeftPlek(14), true);
+  assert.equal(rules.heeftPlek(15), false);
+});
+
 test("tournament selection respects player count and disabled games", () => {
   assert.deepEqual(
     rules.eligibleTournamentGames(games, ["spoor"], "solo", 1),
