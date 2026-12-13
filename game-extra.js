@@ -7,7 +7,8 @@
     touw:      { naam: "Duimoorlog", duur: 0, min: 2, kleur: "#bc4749", uitleg: "Twee ploegen: tik zo snel je kunt en trek het touw." },
     vis:       { naam: "Vissen", duur: 0, min: 2, kleur: "#1d6fa5", uitleg: "Veeg om uit te gooien, trek op bij beet en draai binnen." },
     katapult:  { naam: "Katapult", duur: 0, min: 2, kleur: "#6a4c32", uitleg: "Trek achteruit op je gsm en laat los. Sloop de toren!" },
-    geheugen:  { naam: "Geheugen", duur: 0, min: 2, kleur: "#3a5a40", uitleg: "Onthoud de kleuren en tik ze na. Eén fout = eruit!" }
+    geheugen:  { naam: "Geheugen", duur: 0, min: 2, kleur: "#3a5a40", uitleg: "Onthoud de kleuren en tik ze na. Eén fout = eruit!" },
+    saboteur:  { naam: "Saboteur", duur: 0, min: 3, kleur: "#555b6e", uitleg: "Bouw om de beurt de raket. Eén mist expres: stem die eruit!" }
   };
   const NIVEAU = { makkelijk: 0, normaal: 1, moeilijk: 2 };
   const kans = a => a[Math.random() * a.length | 0];
@@ -18,7 +19,105 @@
   const KLEUR4 = ["#e63946", "#ffd93d", "#2ec4ff", "#3cd65c"];
   const TOON = [262, 330, 392, 523];
 
+  const levend = (S, c) => c.deel.filter(p => !S.eruit.has(p));
   const spel = {
+    saboteur: {
+      init(S, c) {
+        S.sabo = kans(c.deel); S.eruit = new Set(); S.log = new Map(c.deel.map(p => [p, []]));
+        S.delen = 0; S.nodig = Math.ceil(c.deel.length * 2.2); S.ronde = 0; S.fase = "begin";
+      },
+      view(S, p) {
+        if (S.fase === "begin" || S.fase === "rol") return { type: "geheim", sabo: S.sabo === p };
+        if (S.eruit.has(p)) return { type: "kijk", tekst: "Je bent eruit gestemd. Niets verklappen!" };
+        if (S.fase === "bouw") return S.wie === p && !S.gedaan ? { type: "mikken", beurt: S.beurt, ronde: S.ronde, sabo: S.sabo === p } : { type: "kijk", tekst: "Let goed op wie er mist..." };
+        if (S.fase === "stem") return S.stemmen.has(p) ? { type: "kijk", tekst: "Gestemd! Wachten..." } :
+          { type: "stemronde", ronde: S.ronde, wie: S.kiesbaar.filter(q => q !== p).map(q => ({ id: q.id, naam: q.naam })) };
+        return { type: "kijk" };
+      },
+      resultaat(S, gelukt, t, c) {
+        S.gedaan = true; S.tot = t + 1600; S.laatste = gelukt; S.log.get(S.wie).push(gelukt);
+        if (gelukt) { S.delen++; c.piep(800, 0.25, "triangle", 0.15); } else c.piep(140, 0.4, "sawtooth", 0.15);
+        c.meld();
+      },
+      invoer(S, p, d, c) {
+        if (S.fase === "bouw" && p === S.wie && !S.gedaan && Number.isFinite(d.mik)) this.resultaat(S, Math.abs(d.mik - 0.5) <= 0.13, performance.now(), c);
+        if (S.fase === "stem" && d.stem != null && !S.eruit.has(p) && !S.stemmen.has(p)) {
+          const doel = d.stem === "" ? null : S.kiesbaar.find(q => q.id === d.stem && q !== p);
+          if (doel !== undefined) { S.stemmen.set(p, doel); c.piep(500, 0.1); c.meld(); }
+        }
+      },
+      volgendeBeurt(S, t, c) {
+        do S.beurt++; while (S.volgorde[S.beurt] && !c.deel.includes(S.volgorde[S.beurt]));
+        S.wie = S.volgorde[S.beurt]; S.gedaan = false;
+        if (!S.wie) {
+          S.fase = "stem"; S.tot = t + 40000; S.stemmen = new Map(); S.kiesbaar = levend(S, c);
+          S.botStem = t + 4000; return c.meld();
+        }
+        S.tot = t + (S.wie.bot ? 2200 : 10000); c.meld();
+      },
+      nieuweRonde(S, t, c) {
+        S.ronde++; S.fase = "bouw"; S.beurt = -1;
+        S.volgorde = levend(S, c).sort(() => Math.random() - 0.5); this.volgendeBeurt(S, t, c);
+      },
+      update(S, t, c) {
+        if (S.fase === "begin") { S.fase = "rol"; S.tot = t + 7000; return c.meld(); }
+        if (S.fase === "rol") { if (t > S.tot) this.nieuweRonde(S, t, c); return; }
+        const n = NIVEAU[c.niveau];
+        if (S.fase === "bouw") {
+          if (!c.deel.includes(S.wie)) return this.volgendeBeurt(S, t, c);
+          if (!S.gedaan) { if (t > S.tot) this.resultaat(S, S.wie.bot && Math.random() < (S.wie === S.sabo ? 0.35 : [0.7, 0.8, 0.9][n]), t, c); return; }
+          if (t <= S.tot) return;
+          if (S.delen >= S.nodig) return c.klaar(c.deel.filter(p => p !== S.sabo), "RAKET GELANCEERD! De bouwers winnen!");
+          return this.volgendeBeurt(S, t, c);
+        }
+        if (S.fase === "stem") {
+          const nog = levend(S, c);
+          if (t > S.botStem) {
+            const missers = q => S.log.get(q).filter(x => !x).length;
+            for (const p of nog) if (p.bot && !S.stemmen.has(p)) {
+              const anderen = nog.filter(q => q !== p && (p !== S.sabo || q !== S.sabo)).sort((a, b) => missers(b) - missers(a));
+              S.stemmen.set(p, missers(anderen[0]) && Math.random() < 0.75 ? anderen[0] : null);
+            }
+          }
+          if (t < S.tot && !nog.every(p => S.stemmen.has(p))) return;
+          const tel = q => [...S.stemmen.values()].filter(x => x === q).length;
+          const top = Math.max(0, ...nog.map(tel)), verdacht = nog.filter(q => tel(q) === top);
+          // alleen eruit bij een duidelijke meerderheid boven 'overslaan'
+          S.weg = top > tel(null) && verdacht.length === 1 ? verdacht[0] : null;
+          if (S.weg) S.eruit.add(S.weg);
+          S.fase = "onthul"; S.tot = t + 5000; c.piep(S.weg === S.sabo ? 800 : 120, 0.8, "sawtooth", 0.2); return c.meld();
+        }
+        if (t <= S.tot) return;
+        if (S.eruit.has(S.sabo)) return c.klaar(c.deel.filter(p => p !== S.sabo), "SABOTEUR GEPAKT! De bouwers winnen!");
+        if (levend(S, c).length <= 2 || S.ronde >= 5) return c.klaar([S.sabo], "😈 " + S.sabo.naam + " was de saboteur en wint!");
+        this.nieuweRonde(S, t, c);
+      },
+      draw(S, t, c) {
+        if (S.fase === "begin" || S.fase === "rol") {
+          c.tekst("🤫 Bekijk stiekem je rol op je gsm", c.W / 2, 420, 70, "#ffd93d");
+          return;
+        }
+        const vol = Math.min(1, S.delen / S.nodig);
+        c.tekst("🚀", c.W / 2, 520 - vol * 270, 190);
+        c.balk(c.W / 2 - 300, 650, 600, vol, "#2a9d4b");
+        c.tekst("Raket: " + S.delen + " / " + S.nodig + " delen", c.W / 2, 710, 40);
+        c.tekst("Ronde " + S.ronde + "/5", c.W - 140, 45, 40);
+        const rest = Math.max(0, Math.ceil((S.tot - t) / 1000));
+        if (S.fase === "bouw" && S.wie) c.tekst(S.gedaan ? (S.laatste ? "✅ Raak!" : "❌ " + S.wie.naam + " miste!") : S.wie.naam + " bouwt... " + rest, c.W / 2, 120, 64, S.wie.kleur);
+        if (S.fase === "stem") { c.tekst("Wie saboteert? Praat en stem! " + rest, c.W / 2, 100, 60, "#ffd93d"); c.tekst("Iemand missen kan ook gewoon pech zijn...", c.W / 2, 180, 30); }
+        if (S.fase === "onthul") {
+          c.tekst(S.weg ? S.weg.naam + " vliegt eruit!" : "Niemand vliegt eruit", c.W / 2, 100, 64, S.weg ? S.weg.kleur : "#fff");
+          if (S.weg) c.tekst(S.weg === S.sabo ? "Het WAS de saboteur! 🎉" : "Dat was NIET de saboteur 😬", c.W / 2, 185, 44);
+        }
+        // strafblad: wie raakte en wie miste, per ronde
+        c.deel.forEach((p, i) => {
+          const rechts = i >= 8, x = rechts ? 1190 : 40, y = 260 + (i % 8) * 62;
+          c.tekst((S.eruit.has(p) ? "🚫 " : "") + p.naam, x, y, 30, p.kleur, true, 180);
+          c.tekst(S.log.get(p).map(ok => ok ? "✅" : "❌").join(" ") || "–", x + 190, y, 26, "#fff", true, 190);
+          if (S.fase === "stem" && S.stemmen.has(p)) c.tekst("🗳️", x - 20, y, 22);
+        });
+      }
+    },
     geheugen: {
       init(S, c) { S.rij = [0, 0].map(() => Math.random() * 4 | 0); S.fase = "nieuw"; c.deel.forEach(p => { p.af = false; p.stap = 0; }); },
       view: (S, p) => p.af ? { type: "kijk", tekst: "Fout! Je ligt eruit." } : { type: "geheugen", fase: S.fase, stap: p.stap, lengte: S.rij.length },
@@ -341,6 +440,26 @@
         b.setAttribute("aria-label", ["rood", "geel", "blauw", "groen"][i]);
         if (w.fase !== "tik" || w.stap >= w.lengte) { b.disabled = true; b.style.opacity = .35; }
       });
+    } else if (w.type === "geheim") {
+      zeg("Houd de knop vast om je rol te zien. Laat niemand meekijken!", 20);
+      const b = knop(v, "👀 Mijn rol", null, "breed reus"); b.style.minHeight = "34vh"; b.style.touchAction = "none";
+      b.onpointerdown = e => { e.preventDefault(); b.textContent = w.sabo ? "😈 Jij SABOTEERT. Mis expres, maar niet te opvallend!" : "🙂 Jij bouwt. Tik in het groen!"; };
+      b.onpointerup = b.onpointercancel = b.onpointerleave = () => b.textContent = "👀 Mijn rol";
+    } else if (w.type === "mikken") {
+      zeg("Jouw beurt! Tik als de streep in het groen staat.", 22);
+      const balk = document.createElement("div"), streep = document.createElement("div");
+      balk.style.cssText = "position:relative;height:60px;margin:10px 16px;border:4px solid #111;border-radius:14px;background:linear-gradient(90deg,#fff 37%,#3cd65c 37%,#3cd65c 63%,#fff 63%)";
+      streep.style.cssText = "position:absolute;top:-6px;bottom:-6px;width:10px;margin-left:-5px;background:#e63946;border-radius:5px";
+      balk.append(streep); v.append(balk);
+      // de gsm meet zelf, zodat vertraging op het netwerk niet meetelt
+      const van = performance.now(); let x = 0;
+      (function loop() { if (!streep.isConnected) return; const f = ((performance.now() - van) / 800) % 2; x = f < 1 ? f : 2 - f; streep.style.left = x * 100 + "%"; requestAnimationFrame(loop); })();
+      const b = tik("🔨 BOUW!", () => { b.disabled = true; stuur({ mik: x }); }, "#ffd93d");
+    } else if (w.type === "stemronde") {
+      zeg("Wie is de saboteur?", 24);
+      const g = document.createElement("div"); g.className = "raster"; v.append(g);
+      for (const p of w.wie) knop(g, p.naam, () => stuur({ stem: p.id }));
+      knop(v, "Overslaan (niet zeker)", () => stuur({ stem: "" }), "breed");
     } else return false;
     return true;
   }

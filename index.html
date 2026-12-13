@@ -2033,7 +2033,7 @@ function laptop() {
       if (STICK.includes(spel)) arena(t);
       else if (spel === "teken") tekenbeeld(t);
       else if (spel === "penalty") penaltybeeld(t);
-      else if (spel === "saboteur") sabobeeld(t);
+      else if (spel === "saboteur" && !GameExtra.SPELLEN.saboteur) sabobeeld(t);
       else if (spel === "keuken") keukenbeeld(t);
       else if (GameExtra.SPELLEN[spel]) GameExtra.draw(spel, S, t, extra);
       else beweegbeeld(t);
