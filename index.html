@@ -9,16 +9,18 @@ canvas{position:fixed;left:0;top:0}
 button,input{font-family:Fredoka,sans-serif;font-size:20px;border:3px solid #111;box-shadow:0 4px 0 #111;border-radius:14px;padding:14px;margin:5px;width:80%;box-sizing:border-box}
 button{background:#ffd93d;color:#111;font-weight:700}
 button:active{transform:translateY(3px);box-shadow:0 1px 0 #111}
-#emotes{position:fixed;bottom:4px;left:0;right:0;display:flex;justify-content:center;gap:5px;z-index:2}
-#emotes button{width:14%;max-width:60px;margin:0;padding:6px 0;font-size:22px;background:#fff}
-#qr{position:fixed;right:16px;bottom:16px;background:#fff;padding:8px;z-index:1}
+#chat{position:fixed;left:50%;transform:translateX(-50%);bottom:8px;width:auto;margin:0;padding:9px 22px;background:#fff;z-index:4}
+#emotes{display:none;position:fixed;bottom:70px;left:50%;transform:translateX(-50%);width:260px;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px;background:#111c;border-radius:18px;z-index:4}
+#emotes.open{display:grid}
+#emotes button{width:100%;margin:0;padding:12px 0;font-size:28px;background:#fff}
+#uitslag{display:none;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;background:#2456c7f2;z-index:3;pointer-events:none;font-size:30px;font-weight:700}
+#uitslag b{font-size:110px;line-height:1.2}
 #stick{position:fixed;left:5%;bottom:13%;width:44vw;height:44vw;max-width:220px;max-height:220px;border-radius:50%;border:3px solid #fff5}
 #knop{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:#fff}
 #actie{position:fixed;right:5%;bottom:17%;width:36vw;height:36vw;max-width:180px;max-height:180px;border-radius:50%}
 #baas{padding:6px}
 #baas button{padding:9px;font-size:17px;margin:3px}
 #actie.moe{opacity:.25}
-body.flits{background:#fff}
 #baas{display:grid;grid-template-columns:1fr 1fr;gap:0 2px}
 #baas button{width:auto}
 #extra{position:relative;z-index:1}
@@ -78,6 +80,11 @@ function gsm() {
       }, 100);
     } catch (e) { knop.textContent = "Geen microfoon. Tik snel op deze knop!"; knop.onclick = () => stuur({ schud: 12 }); }
   }
+  function uitslag(u) {
+    const el = document.getElementById("uitslag");
+    el.innerHTML = "<b>" + (u.won ? "👑" : u.gelijk ? "🤝" : "😵") + "</b><div>" + (u.won ? "GEWONNEN!" : u.gelijk ? "Gelijkspel" : "Verloren") + "</div><div>" + u.plaats + "e plaats, " + u.punten + (u.punten === 1 ? " punt" : " punten") + "</div>";
+    el.style.display = "flex";
+  }
   function bediening(spel) {
     if (spel === spelNu) return;
     spelNu = spel; nul = null;
@@ -99,10 +106,12 @@ function gsm() {
   const s = document.getElementById("s");
   document.getElementById("ga").onclick = () => {
     const naam = document.getElementById("naam").value.trim() || "Speler";
-    app.innerHTML = '<p id="s">Verbinden...</p><div id="baas"></div><div id="stick"><div id="knop"></div></div><button id="actie">ACTIE</button><div id="extra"></div><div id="emotes"></div>';
+    app.innerHTML = '<p id="s">Verbinden...</p><div id="baas"></div><div id="stick"><div id="knop"></div></div><button id="actie">ACTIE</button><div id="extra"></div><div id="emotes"></div><button id="chat">💬 Chat</button><div id="uitslag"></div>';
+    const lijst = document.getElementById("emotes");
+    document.getElementById("chat").onclick = () => lijst.classList.toggle("open");
     EMOTES.forEach((t, i) => {
       const b = document.createElement("button"); b.textContent = t;
-      b.onclick = () => stuur({ emote: i }); document.getElementById("emotes").append(b);
+      b.onclick = () => { stuur({ emote: i }); lijst.classList.remove("open"); }; lijst.append(b);
     });
     sensoren();
     const s = document.getElementById("s"), baas = document.getElementById("baas"), stick = document.getElementById("stick"), knop = document.getElementById("knop"), actie = document.getElementById("actie");
@@ -114,11 +123,12 @@ function gsm() {
       conn.on("open", () => { clearTimeout(te); stuur({ naam }); });
       conn.on("close", () => s.textContent = "Verbinding weg. Herlaad deze pagina.");
       conn.on("data", d => {
-        if (d.flits) { document.body.classList.add("flits"); setTimeout(() => document.body.classList.remove("flits"), 250); return; }
+        if (d.uitslag) { uitslag(d.uitslag); return; }
         if (d.vol) { s.textContent = "De kamer is vol."; return; }
         s.textContent = (d.baas ? "👑 " : "") + d.naam + (d.bezig ? " - speel!" : " - wachten...");
         s.style.color = d.kleur; actie.style.background = d.kleur;
         bediening(d.bezig ? d.spel : "");
+        if (!d.einde) document.getElementById("uitslag").style.display = "none";
         baas.innerHTML = "";
         if (!d.baas) return;
         const knoppen = !d.modus ? [["solo", "Solo (tegen de robot)"], ["multi", "Multiplayer"]] : d.bezig ? [["menu", "Stop spel"]] : [["toernooi", "🏆 Toernooi (5 spellen)"], ...Object.entries(SPELLEN).map(([k, v]) => [k, "Start " + v[0]]), ["reset", "Scores wissen"], [d.modus === "solo" ? "multi" : "solo", d.modus === "solo" ? "Naar multiplayer" : "Naar solo"]];
@@ -185,9 +195,8 @@ function laptop() {
     }
   }
   const roep = (t, x, y, kleur = "#fff", groot = 48) => kreten.push({ t, x, y, kleur, groot, n: 50 });
-  const flits = p => p.conn.send({ flits: 1 });
-  function uit(p) {
-    p.leeft = false; schud = 25; flits(p);
+    function uit(p) {
+    p.leeft = false; schud = 25;
     stof(p.x, p.y, p.kleur, 50, 12); piep(150, 0.5, "sawtooth", 0.15);
     roep(spel === "sumo" ? "UIT DE RING!" : spel === "bom" ? "BOEM!" : "CRASH!", p.x, p.y, p.kleur, 60);
   }
@@ -246,7 +255,7 @@ function laptop() {
     });
   });
 
-  function meld() { spelers.forEach((p, i) => p.conn.send({ baas: i === 0, naam: p.naam, kleur: p.kleur, bezig: staat === "spel", modus, niveau, spel })); }
+  function meld() { spelers.forEach((p, i) => p.conn.send({ baas: i === 0, naam: p.naam, kleur: p.kleur, bezig: staat === "spel", einde: staat === "einde", modus, niveau, spel })); }
 
   function begin(naam) {
     zonderBot();
@@ -346,7 +355,7 @@ function laptop() {
         for (let j = 0; j <= 1; j += 0.2) for (let i = 0.35; i <= 1.01; i += 0.04) {
           const x = p.basis + (ox + (p.tx - ox) * j - p.basis) * i, y = H - 20 + (oy + (p.ty - oy) * j - H + 20) * i;
           if (Math.abs(x - d.x) < (d.bom ? 55 : 100) && Math.abs(y - d.y) < (d.bom ? 30 : 48)) {
-            p.buit = Math.max(0, p.buit + (d.bom ? -3 : 1)); flits(p);
+            p.buit = Math.max(0, p.buit + (d.bom ? -3 : 1));
             stof(d.x, d.y, d.bom ? "#ff4040" : p.kleur, 35, 10); piep(d.bom ? 80 : 800, d.bom ? 0.5 : 0.12);
             if (d.bom) schud = 25;
             roep(d.bom ? "BOEM -3" : "+1", d.x, d.y, d.bom ? "#ff4040" : p.kleur);
@@ -449,14 +458,13 @@ function laptop() {
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         schud = Math.min(20, kracht * 1.5); stof(mx, my, "#fff", 12); piep(110, 0.15, "sawtooth", 0.15);
         if (kracht > 9) roep("DUW!", mx, my - 40, "#ffe600", 70);
-        if (spel === "sumo") { flits(a); flits(b); }
-      }
+              }
       if (spel === "munt") for (const [dief, slacht] of [[a, b], [b, a]]) if (dief.sprint > 0 && slacht.buit > 0) {
-        const n = Math.min(3, slacht.buit); slacht.buit -= n; dief.buit += n; dief.sprint = 0; flits(slacht);
+        const n = Math.min(3, slacht.buit); slacht.buit -= n; dief.buit += n; dief.sprint = 0;
         roep("GESTOLEN +" + n, slacht.x, slacht.y - 40, dief.kleur); piep(900, 0.2);
       }
       if (kracht > 0) { a.vx -= kracht * nx * 1.1; a.vy -= kracht * ny * 1.1; b.vx += kracht * nx * 1.1; b.vy += kracht * ny * 1.1; }
-      if (spel === "bom" && nu > vrij && (drager === a || drager === b)) { drager = drager === a ? b : a; vrij = nu + 800; piep(700, 0.2); flits(drager); roep("JOUW BOM!", drager.x, drager.y - 90, "#ff4040"); }
+      if (spel === "bom" && nu > vrij && (drager === a || drager === b)) { drager = drager === a ? b : a; vrij = nu + 800; piep(700, 0.2); roep("JOUW BOM!", drager.x, drager.y - 90, "#ff4040"); }
     }
     if (spel === "sumo") straal = Math.max(120, straal - 0.2);
     if (spel === "bom") {
@@ -476,6 +484,8 @@ function laptop() {
     winnaars.forEach(p => p.punten++);
     winnaar = winnaars.length === 1 || naam ? (naam || winnaars[0].naam) + " WINT!" : "GELIJKSPEL!";
     if (winnaars.length > 1 && !naam) winnaars.forEach(p => p.punten--);
+    const gelijk = winnaar === "GELIJKSPEL!";
+    spelers.forEach(p => p.conn.send({ uitslag: { won: !gelijk && winnaars.includes(p), gelijk, punten: p.punten, plaats: 1 + spelers.filter(q => q.punten > p.punten).length } }));
     [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => piep(f, 0.3, "triangle", 0.15), i * 130));
   }
 
