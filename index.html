@@ -707,7 +707,7 @@ function laptop() {
 
   /* ---------- verbinding ---------- */
   const peer = new Peer();
-  peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id, width: 160, height: 160 }); });
+  peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id + "&v=f219d50", width: 160, height: 160 }); });
   peer.on("disconnected", () => setTimeout(() => !peer.destroyed && peer.reconnect(), 2000));
   peer.on("error", e => { melding = "Verbindingsprobleem (" + e.type + "). Herlaad als scannen niet lukt."; });
   GameConnections.bindRoomConnections(peer, {
