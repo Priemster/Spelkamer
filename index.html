@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>Priem Party</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#2456c7"><title>Priem Party</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23ffd93d' stroke='%23111' stroke-width='6'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='38' font-family='Arial' font-weight='700' fill='%23111'%3EP%3C/text%3E%3C/svg%3E">
 <style>
-html,body{margin:0;height:100%;background:#2456c7;color:#fff;font:500 18px Fredoka,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-align:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;background:#2456c7;color:#fff;font:700 18px Arial Rounded MT Bold,Arial,sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-align:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 canvas.groot{position:fixed;left:0;top:0}
 button,canvas,.stip,#stick,#knop,#actie,#bord{touch-action:none}
 input,form{touch-action:manipulation}
@@ -11,6 +11,11 @@ input,form{touch-action:manipulation}
 button,input{font-family:Fredoka,sans-serif;font-size:20px;border:3px solid #111;border-radius:14px;box-sizing:border-box}
 button{background:#ffd93d;color:#111;font-weight:700;box-shadow:0 4px 0 #111;padding:12px;margin:5px}
 button:active{transform:translateY(3px);box-shadow:0 1px 0 #111}
+button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){
+ button:active{transform:none}
+ #uitslag{transition:none}
+}
 input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
 .breed{display:block;width:90%;margin:10px auto}
 .reus{padding:40px 10px;font-size:30px}
@@ -60,7 +65,7 @@ button.af{background:#8892a8;opacity:.75}
  #stick{bottom:2%;width:56vmin;height:56vmin}
  #actie{width:46vmin;height:46vmin}
 }
-</style></head><body><div id="app"></div><script src="game-rules.js"></script><script>
+</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js"></script><script>
 "use strict";
 const app = document.getElementById("app");
 // iPhone zoomt anders in bij snel tikken of knijpen
@@ -409,6 +414,9 @@ function laptop() {
   const NIVEAUS = ["makkelijk", "normaal", "moeilijk"];
   const WOORDEN = ["huis", "zon", "boom", "vis", "ster", "hart", "fiets", "auto", "kat", "pizza", "bril", "boot", "bloem", "sleutel", "raket", "ijsje", "gitaar", "slak", "kroon", "paraplu", "voetbal", "frietjes", "spook", "trein"];
   const c = document.createElement("canvas"), qr = document.createElement("div");
+  c.setAttribute("role", "img");
+  c.setAttribute("aria-label", "Speelscherm van Priem Party");
+  const minderBeweging = matchMedia("(prefers-reduced-motion: reduce)");
   c.className = "groot"; qr.style.cssText = "position:fixed;right:14px;bottom:14px;background:#fff;padding:8px;border:4px solid #111;border-radius:10px";
   document.body.append(c, qr);
   const g = c.getContext("2d");
@@ -1064,7 +1072,8 @@ function laptop() {
     if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px"; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
     const s = Math.min(c.width / W, c.height / H);
-    g.setTransform(s, 0, 0, s, (c.width - W * s) / 2 + (Math.random() - 0.5) * schud, (c.height - H * s) / 2 + (Math.random() - 0.5) * schud);
+    const trilling = minderBeweging.matches ? 0 : schud;
+    g.setTransform(s, 0, 0, s, (c.width - W * s) / 2 + (Math.random() - 0.5) * trilling, (c.height - H * s) / 2 + (Math.random() - 0.5) * trilling);
     schud *= 0.88; qr.style.display = scherm === "lobby" && !slot ? "block" : "none";
     if (scherm === "lobby") lobby();
     else {
