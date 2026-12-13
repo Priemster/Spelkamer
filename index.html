@@ -23,6 +23,7 @@ input{padding:12px;width:80%;user-select:text;-webkit-user-select:text}
 #kop{padding:12px 60px;font-weight:700;font-size:20px}
 #vlak{position:absolute;left:0;right:0;top:52px;bottom:66px;overflow:hidden}
 #vlak p{margin:8px}
+#netwerkStatus{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:7;max-width:90%;padding:8px 14px;border:2px solid #111;border-radius:12px;background:#9b1c31;color:#fff;font-size:16px;font-weight:700;pointer-events:none}
 .tabs{display:flex;gap:4px}
 .tabs button{flex:1;margin:0 0 8px;padding:9px 2px;font-size:16px;background:#fff}
 .tabs button.aan{background:#ffd93d}
@@ -66,7 +67,7 @@ button.af{background:#8892a8;opacity:.75}
  #stick{bottom:2%;width:56vmin;height:56vmin}
  #actie{width:46vmin;height:46vmin}
 }
-</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js"></script><script>
+</style></head><body><div id="app"></div><noscript>Priem Party werkt alleen met JavaScript ingeschakeld.</noscript><script src="game-rules.js"></script><script src="game-connections.js"></script><script>
 "use strict";
 const app = document.getElementById("app");
 // iPhone zoomt anders in bij snel tikken of knijpen
@@ -113,15 +114,22 @@ start();
 
 /* ================= GSM ================= */
 function gsm() {
-  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null;
+  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0;
+  let schermSlot = null, schermSlotAanvragen = false;
   let id = "";
   try { id = sessionStorage.getItem("partyid") || ""; } catch (e) {}
   if (!id) { id = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem("partyid", id); } catch (e) {} }
   const stuur = d => { if (conn && conn.open) conn.send(d); };
+  const toonVerbinding = bericht => {
+    const el = $("netwerkStatus");
+    if (!el) return;
+    el.textContent = bericht;
+    el.hidden = !bericht;
+  };
   app.innerHTML = '<p style="font-size:34px;font-weight:700">PRIEM PARTY</p><input id="naam" maxlength="10" placeholder="Je naam"><button class="breed" id="ga">Meedoen</button>';
   $("ga").onclick = () => {
     naam = $("naam").value.trim() || "Speler";
-    app.innerHTML = '<div id="kop">Verbinden...</div><div id="vlak"></div><div id="uitslag"></div><div id="menu"></div><button id="tandwiel" hidden>⚙️</button><div id="emotes"></div><button id="chat">💬 Chat</button>';
+    app.innerHTML = '<div id="kop">Verbinden...</div><div id="netwerkStatus" role="status" aria-live="polite" hidden></div><div id="vlak"></div><div id="uitslag"></div><div id="menu"></div><button id="tandwiel" hidden>⚙️</button><div id="emotes"></div><button id="chat">💬 Chat</button>';
     EMOTES.forEach((t, i) => {
       const b = document.createElement("button"); b.textContent = t;
       b.onclick = () => { stuur({ emote: i }); $("emotes").style.display = "none"; };
@@ -130,8 +138,17 @@ function gsm() {
     $("chat").onclick = () => $("emotes").style.display = $("emotes").style.display === "grid" ? "none" : "grid";
     $("tandwiel").onclick = () => { const m = $("menu"); m.style.display = m.style.display === "block" ? "none" : "block"; $("tandwiel").textContent = m.style.display === "block" ? "✖" : "⚙️"; };
     verbind();
-    if (navigator.wakeLock) navigator.wakeLock.request("screen").catch(() => {});
+    houdSchermAan();
   };
+
+  function houdSchermAan() {
+    if (!navigator.wakeLock || document.hidden || schermSlot || schermSlotAanvragen) return;
+    schermSlotAanvragen = true;
+    navigator.wakeLock.request("screen").then(slot => {
+      schermSlot = slot;
+      slot.addEventListener("release", () => { if (schermSlot === slot) schermSlot = null; });
+    }).catch(() => {}).finally(() => { schermSlotAanvragen = false; });
+  }
 
   // iPhone vraagt toestemming, en alleen meteen na een tik. Enkel voor de spellen met beweging.
   let beweging = ![window.DeviceMotionEvent, window.DeviceOrientationEvent].some(E => E && E.requestPermission);
@@ -151,12 +168,14 @@ function gsm() {
   function verbind() {
     if (weg) return;
     if (peer) peer.destroy();
+    conn = null;
+    laatstePong = 0;
     peer = new Peer();
     const mijn = peer;
     let opnieuwTimer, antwoordTimer;
     const opnieuw = bericht => {
       if (mijn !== peer || weg || opnieuwTimer) return;
-      $("kop").textContent = bericht || "Verbinding weg, ik probeer opnieuw...";
+      toonVerbinding(bericht || "Verbinding weg, ik probeer opnieuw...");
       opnieuwTimer = setTimeout(() => { opnieuwTimer = null; if (mijn === peer) verbind(); }, 2000);
     };
     const te = setTimeout(() => { if (mijn === peer && !(conn && conn.open)) opnieuw(); }, 10000);
@@ -164,22 +183,45 @@ function gsm() {
     peer.on("open", () => {
       const k = peer.connect(kamer); conn = k;
       k.on("open", () => {
+        laatstePong = Date.now();
         clearTimeout(te); stuur({ hallo: { naam, id } });
         antwoordTimer = setTimeout(() => opnieuw("Geen antwoord van de spelleider, ik probeer opnieuw..."), 10000);
       });
       k.on("close", () => { clearTimeout(antwoordTimer); opnieuw(); });
       k.on("error", () => { clearTimeout(antwoordTimer); opnieuw("Verbindingsfout, ik probeer opnieuw..."); });
       k.on("data", d => {
+        if (k !== conn) return;
         if (d && d.s) clearTimeout(antwoordTimer);
         ontvang(d);
       });
     });
   }
-  setInterval(() => stuur({ ping: Date.now() }), 3000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && naam && !weg && !(conn && conn.open)) verbind(); });
+  setInterval(() => {
+    if (!conn || !laatstePong) return;
+    const leeftijd = Date.now() - laatstePong;
+    const status = laatstePong ? GameRules.connectionStatus(leeftijd, conn.open) : null;
+    if (status === "weg") toonVerbinding("Verbinding weg, ik probeer opnieuw te verbinden...");
+    else if (status === "traag") toonVerbinding("Trage verbinding, probeer dichter bij de wifi te gaan staan.");
+    if (GameRules.heartbeatExpired(leeftijd)) {
+      opnieuw("Geen reactie van de spelleider, ik probeer opnieuw...");
+      return;
+    }
+    if (!conn.open) return;
+    stuur({ ping: Date.now() });
+  }, 3000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || !naam || weg) return;
+    houdSchermAan();
+    if (!(conn && conn.open)) verbind();
+  });
 
   function ontvang(d) {
-    if (d.pong != null) { latentie = Math.max(0, Date.now() - d.pong); return; }
+    if (d.pong != null) {
+      laatstePong = Date.now();
+      latentie = Math.max(0, Date.now() - d.pong);
+      toonVerbinding(latentie >= 500 ? "Zwakke verbinding (" + latentie + " ms)" : latentie >= 180 ? "Trage verbinding (" + latentie + " ms)" : "");
+      return;
+    }
     if (d.weg) { weg = true; app.innerHTML = '<p style="margin-top:30vh;font-size:24px">' + (d.weg === "kick" ? "De spelleider heeft je uit de kamer gezet." : d.weg === "slot" ? "De kamer is op slot." : "De kamer is vol.") + "</p>"; return; }
     if (d.uitslag) {
       const u = d.uitslag, el = $("uitslag");
@@ -215,7 +257,9 @@ function gsm() {
       while (el.clientHeight && el.scrollHeight > el.clientHeight + 1 && z > 0.45) { z -= 0.05; kinderen.forEach(k => k.style.zoom = z); }
     }
   }
-  addEventListener("resize", () => setTimeout(pas, 150));
+  const pasNaSchermWijziging = () => setTimeout(pas, 150);
+  addEventListener("resize", pasNaSchermWijziging);
+  addEventListener("orientationchange", pasNaSchermWijziging);
   let tab = "spelers";
   function tekenMenu() {
     const m = $("menu"); m.innerHTML = "";
@@ -304,8 +348,19 @@ function gsm() {
       knop(v, "📱 Bewegingssensoren toestaan", vraagBeweging, "breed");
     }
     if (w.type === "zwaard") {
-      zeg("Houd je gsm plat als een afstandsbediening, bovenkant naar het grote scherm.");
-      knop(v, "Midden (tik als het afwijkt)", () => nul = hoek, "breed reus");
+      if (!beweging) {
+        zeg("Geen bewegingssensor? Tik een vak om je zwaard te richten.", 18);
+        const doelen = ["↖️", "⬆️", "↗️", "⬅️", "🎯", "➡️", "↙️", "⬇️", "↘️"];
+        const raster = document.createElement("div"); raster.className = "doelvlak"; v.append(raster);
+        doelen.forEach((label, i) => {
+          const x = (i % 3 + 0.5) / 3, y = (Math.floor(i / 3) + 0.5) / 3;
+          const b = knop(raster, label, () => stuur({ zw: GameRules.zwaardDoel(w.basis, x, y) }));
+          b.setAttribute("aria-label", "Richt " + label);
+        });
+      } else {
+        zeg("Houd je gsm plat als een afstandsbediening, bovenkant naar het grote scherm.");
+        knop(v, "Midden (tik als het afwijkt)", () => nul = hoek, "breed reus");
+      }
     }
     if (w.type === "schud") {
       zeg("SCHUD = lopen", 36); zeg("Pop kijkt = STIL!", 28);
@@ -447,34 +502,25 @@ function laptop() {
   peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id, width: 160, height: 160 }); });
   peer.on("disconnected", () => setTimeout(() => !peer.destroyed && peer.reconnect(), 2000));
   peer.on("error", e => { melding = "Verbindingsprobleem (" + e.type + "). Herlaad als scannen niet lukt."; });
-  peer.on("connection", conn => {
-    let p;
-    conn.on("open", () => { if (p && p.conn === conn) meld(); });
-    const weiger = reden => { conn.send({ weg: reden }); setTimeout(() => conn.close(), 500); };
-    conn.on("data", d => {
-      if (!d || typeof d !== "object") return;
-      if (d.hallo && !p) {
-        const id = String(d.hallo.id).slice(0, 12), naam = String(d.hallo.naam).slice(0, 10);
-        if (verbannen.has(id)) return weiger("kick");
-        p = spelers.find(q => q.id === id);
-        if (p) { p.conn = conn; p.gezien = nu(); p.verbindingWegSinds = null; return meld(); }   // terug na wegvallen: score blijft
-        if (slot) return weiger("slot");
-        if (!GameRules.heeftPlek(spelers.length)) return weiger("vol");
-        const kleur = KLEUREN.find(k => !spelers.some(q => q.kleur === k));
-        if (!kleur) return weiger("vol");
-        p = { conn, id, naam, kleur, punten: 0, gezien: nu(), verbindingWegSinds: null };
-        spelers.push(p);
+  GameConnections.bindRoomConnections(peer, {
+    players: spelers,
+    banned: verbannen,
+    isLocked: () => slot,
+    canJoin: () => GameRules.heeftPlek(spelers.length) && KLEUREN.some(k => !spelers.some(p => p.kleur === k)),
+    createPlayer: (conn, id, naam, gezien) => ({
+      conn, id, naam, kleur: KLEUREN.find(k => !spelers.some(p => p.kleur === k)),
+      punten: 0, gezien, verbindingWegSinds: null
+    }),
+    now: nu,
+    onJoin: (p, hervat) => {
+      if (!hervat) {
         if (!leider) leider = p;
         else if (modus === "solo" && scherm === "lobby") modus = "multi";
-        return meld();
       }
-      if (!p || p.conn !== conn || !spelers.includes(p)) return;
-      p.gezien = nu(); p.verbindingWegSinds = null;
-      invoer(p, d);
-    });
-    conn.on("close", () => {
-      if (p && p.conn === conn) { p.verbindingWegSinds = nu(); meld(); }
-    });
+      meld();
+    },
+    onData: invoer,
+    onDisconnect: meld
   });
   let laatsteCheck = nu();
   setInterval(() => {
@@ -513,7 +559,7 @@ function laptop() {
   function spelView(p) {
     if (!deel.includes(p)) return { type: "kijk", tekst: "Je doet mee vanaf het volgende spel." };
     if (STICK.includes(spel)) return p.leeft ? { type: "stick" } : { type: "kijk", tekst: "Uit! Moedig aan met de chat." };
-    if (spel === "zwaard") return { type: "zwaard" };
+    if (spel === "zwaard") return { type: "zwaard", basis: p.basis / W };
     if (spel === "freeze") return { type: "schud" };
     if (spel === "schreeuw") return { type: "mic" };
     if (spel === "teken") {

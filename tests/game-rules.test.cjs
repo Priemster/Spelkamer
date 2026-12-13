@@ -75,11 +75,24 @@ test("hard penalty robot adapts to a player's previous choice", () => {
 
 test("connection status distinguishes healthy, slow, and disconnected players", () => {
   assert.equal(rules.connectionStatus(3000, true), "verbonden");
+  assert.equal(rules.connectionStatus(5999, true), "verbonden");
   assert.equal(rules.connectionStatus(6000, true), "traag");
+  assert.equal(rules.connectionStatus(8999, true), "traag");
   assert.equal(rules.connectionStatus(9000, true), "weg");
   assert.equal(rules.connectionStatus(0, false), "weg");
 });
 
+test("heartbeat detects a silent connection after its timeout", () => {
+  assert.equal(rules.heartbeatExpired(9999), false);
+  assert.equal(rules.heartbeatExpired(10000), true);
+});
+
+test("touch aiming maps screen targets to the sword game's input coordinates", () => {
+  assert.deepEqual(rules.zwaardDoel(0.5, 0.5, 0.3), [0, 0]);
+  assert.deepEqual(rules.zwaardDoel(0.25, 0.75, 0.8), [-35, -30]);
+});
+
 test("players get longer to reconnect during an active round", () => {
-  assert.ok(rules.reconnectGrace("spel") > rules.reconnectGrace("lobby"));
+  assert.equal(rules.reconnectGrace("lobby"), 15000);
+  assert.equal(rules.reconnectGrace("spel"), 45000);
 });
