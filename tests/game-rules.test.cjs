@@ -28,6 +28,14 @@ test("tournament selection respects player count and disabled games", () => {
   );
 });
 
+test("games with a player limit are excluded outside that limit", () => {
+  const limitedGames = { ...games, keukenchaos: { min: 3, max: 8 } };
+  assert.ok(!rules.eligibleTournamentGames(limitedGames, [], "multi", 2).includes("keukenchaos"));
+  assert.ok(rules.eligibleTournamentGames(limitedGames, [], "multi", 8).includes("keukenchaos"));
+  assert.ok(!rules.eligibleTournamentGames(limitedGames, [], "multi", 9).includes("keukenchaos"));
+  assert.ok(!rules.eligibleTournamentGames(limitedGames, [], "solo", 1).includes("keukenchaos"));
+});
+
 test("seasonal games stay hidden and out of tournaments until enabled", () => {
   const seasonalGames = { sumo: { min: 2 }, rendier: { min: 2 } };
   const hidden = rules.disabledGames([], ["rendier"], false);
@@ -84,6 +92,39 @@ test("reindeer movement has a speed cap while ice keeps a controlled glide", () 
   assert.ok(Math.hypot(normal.vx, normal.vy) <= 6.500001);
   assert.ok(Math.hypot(ice.vx, ice.vy) > 6.5 && Math.hypot(ice.vx, ice.vy) <= 8);
   assert.ok(Math.hypot(sprint.vx, sprint.vy) <= 11);
+});
+
+test("Keukenchaos assigns the three role variants privately and within its player limit", () => {
+  const players = Array.from({ length: 6 }, (_, id) => ({ id }));
+  assert.deepEqual(rules.keukenRollen(players, () => 0).saboteurs, []);
+  assert.equal(rules.keukenRollen(players, () => 0.5).saboteurs.length, 1);
+  const dubbel = rules.keukenRollen(players, () => 0.9);
+  assert.equal(dubbel.variant, "dubbel");
+  assert.equal(dubbel.saboteurs.length, 2);
+  assert.notEqual(dubbel.saboteurs[0], dubbel.saboteurs[1]);
+  assert.equal(rules.keukenRollen(players.slice(0, 5), () => 0.99).saboteurs.length, 1);
+  assert.throws(() => rules.keukenRollen(players.slice(0, 2)), RangeError);
+  assert.throws(() => rules.keukenRollen([...players, {}, {}, {}]), RangeError);
+});
+
+test("Keukenchaos awards dish, correct-vote, no-saboteur, and escape points", () => {
+  const koks = Array.from({ length: 3 }, (_, id) => ({ id, rol: "kok" }));
+  const geenSaboteur = new Map(koks.map(player => [player, null]));
+  const stillePunten = rules.keukenPuntverdeling(koks, geenSaboteur, 2, 1);
+  assert.ok(koks.every(player => stillePunten.get(player) === 6));
+
+  const [kok1, kok2, kok3] = koks;
+  const saboteur = { id: 3, rol: "saboteur" };
+  const spelers = [...koks, saboteur];
+  const stemmen = new Map([[kok1, saboteur], [kok2, kok1], [kok3, null], [saboteur, null]]);
+  const punten = rules.keukenPuntverdeling(spelers, stemmen, 2, 1);
+  assert.equal(punten.get(kok1), 5);
+  assert.equal(punten.get(kok2), 3);
+  assert.equal(punten.get(kok3), 3);
+  assert.equal(punten.get(saboteur), 2);
+
+  const gemisteStemmen = new Map([[kok1, kok2], [kok2, null], [kok3, kok2], [saboteur, null]]);
+  assert.equal(rules.keukenPuntverdeling(spelers, gemisteStemmen, 4).get(saboteur), 7);
 });
 
 test("hard penalty robot adapts to a player's previous choice", () => {

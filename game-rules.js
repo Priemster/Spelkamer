@@ -72,7 +72,8 @@
   function eligibleTournamentGames(games, disabled, mode, playerCount) {
     const unavailable = new Set(disabled);
     const count = mode === "solo" ? 2 : playerCount;
-    return Object.keys(games).filter(key => !unavailable.has(key) && games[key].min <= count);
+    return Object.keys(games).filter(key => !unavailable.has(key) && games[key].min <= count
+      && (games[key].max == null || games[key].max >= count));
   }
 
   function selectTournamentGames(games, disabled, mode, playerCount, length, random = Math.random) {
@@ -98,6 +99,46 @@
       nieuwY *= maxSnelheid / snelheid;
     }
     return { vx: nieuwX, vy: nieuwY };
+  }
+
+  function keukenRollen(players, random = Math.random) {
+    if (!Array.isArray(players) || players.length < 3 || players.length > 8) {
+      throw new RangeError("Keukenchaos vereist 3 tot 8 spelers");
+    }
+    const variant = random();
+    if (variant < 0.35) return { variant: "stil", saboteurs: [] };
+    const gekozen = shuffle(players, random);
+    if (variant < 0.85 || players.length < 6) return { variant: "een", saboteurs: gekozen.slice(0, 1) };
+    return { variant: "dubbel", saboteurs: gekozen.slice(0, 2) };
+  }
+
+  function keukenPuntverdeling(players, stemmen, gerechten, vipGerechten = 0) {
+    const punten = new Map(players.map(player => [player, 0]));
+    const saboteurs = players.filter(player => player.rol === "saboteur");
+    const stemmenPerSpeler = new Map(players.map(player => [player, 0]));
+    for (const doel of stemmen.values()) {
+      if (stemmenPerSpeler.has(doel)) stemmenPerSpeler.set(doel, stemmenPerSpeler.get(doel) + 1);
+    }
+    const meesteStemmen = Math.max(0, ...stemmenPerSpeler.values());
+    let koksDieMisten = 0;
+    for (const player of players) {
+      if (player.rol !== "kok") continue;
+      let verdiend = gerechten + vipGerechten;
+      const stem = stemmen.get(player);
+      if (!saboteurs.length) {
+        if (stemmen.has(player) && stem === null) verdiend += 3;
+      } else if (saboteurs.includes(stem)) {
+        verdiend += 2;
+      } else {
+        koksDieMisten++;
+      }
+      punten.set(player, verdiend);
+    }
+    for (const saboteur of saboteurs) {
+      const ontsnapt = meesteStemmen === 0 || stemmenPerSpeler.get(saboteur) < meesteStemmen;
+      punten.set(saboteur, koksDieMisten + (ontsnapt && gerechten < 5 ? 4 : 0));
+    }
+    return punten;
   }
 
   function penaltyRounds(playerCount) {
@@ -160,6 +201,8 @@
     selectTournamentGames,
     disabledGames,
     rendierSnelheid,
+    keukenRollen,
+    keukenPuntverdeling,
     penaltyRounds,
     penaltyPair,
     botProfile,
