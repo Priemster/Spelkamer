@@ -62,6 +62,7 @@ button.af{background:#8892a8;opacity:.75}
 .keuken-sabotage input{width:auto;padding:0;transform:scale(1.4)}
 .keuken-hulp{margin:8px auto;padding:10px;border:2px solid #fff8;border-radius:14px;background:#102a43;font-size:17px}
 .keuken-hulp p{margin:6px}
+.keuken-timer{margin:6px auto;padding:8px;border-radius:12px;background:#173d63;font-size:18px;font-weight:700}
 .keuken-stem{display:block;width:90%;margin:6px auto}
 #app.kerst::before,#app.kerst::after{content:"";position:fixed;inset:-80px;z-index:8;pointer-events:none;opacity:.45;background-image:radial-gradient(circle,#fff 1px,transparent 1.7px),radial-gradient(circle,#fff 1.5px,transparent 2.2px);background-size:80px 80px,130px 130px;background-position:0 0,40px 30px;animation:kerstSneeuw 12s linear infinite}
 #app.kerst::after{opacity:.25;background-size:110px 110px,170px 170px;animation-duration:19s}
@@ -107,7 +108,7 @@ const SPELLEN = {
   teken:   { naam: "Teken en raad", duur: 0, min: 2, kleur: "#00897b", uitleg: "Eén tekent op de gsm, de rest typt wat het is." },
   penalty: { naam: "Penaltyduel", duur: 0, min: 2, kleur: "#5c7c2f", uitleg: "Kies in het geheim waar je trapt of duikt." },
   saboteur:{ naam: "Saboteur", duur: 0, min: 3, kleur: "#555b6e", uitleg: "Bouw samen de raket. Eén van jullie saboteert!" },
-  keuken:  { naam: "Keukenchaos: Wie deed het?", duur: 0, min: 3, max: 8, kleur: "#d95d39", uitleg: "Kook samen, let op de timing en ontmasker de saboteur — of bewijs dat er geen is." },
+  keuken:  { naam: "Keukenchaos: Wie deed het?", duur: 0, min: 3, max: 8, kleur: "#d95d39", uitleg: "Iedereen krijgt een eigen opdracht op zijn telefoon. Kook samen en ontmasker de saboteur — of bewijs dat er geen is." },
   rendier: { naam: "Rendier Rally", actie: "SPRINT", duur: 60, min: 2, kleur: "#7c2d12", uitleg: "Stuur met joystick. Gouden cadeau = 3 punten; sneeuwpoppen kosten er 1." }
 };
 const simpel = t => String(t).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -135,7 +136,7 @@ start();
 /* ================= GSM ================= */
 function gsm() {
   let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0;
-  let schermSlot = null, schermSlotAanvragen = false, laatsteKeukenWissel = 0;
+  let schermSlot = null, schermSlotAanvragen = false, laatsteKeukenWissel = 0, keukenTicker = null;
   let id = "";
   try { id = sessionStorage.getItem("partyid") || ""; } catch (e) {}
   if (!id) { id = Math.random().toString(36).slice(2, 10); try { sessionStorage.setItem("partyid", id); } catch (e) {} }
@@ -334,6 +335,7 @@ function gsm() {
   }
 
   function bouw() {
+    if (keukenTicker) { clearInterval(keukenTicker); keukenTicker = null; }
     const v = $("vlak"), w = st.view || {}; v.innerHTML = ""; nul = null;
     const zeg = (t, groot) => { const p = document.createElement("p"); p.textContent = t; if (groot) p.style.fontSize = groot + "px"; v.append(p); return p; };
     $("chat").hidden = !st.chat;
@@ -355,7 +357,10 @@ function gsm() {
       return;
     }
     if (st.leider) knop(v, "Stop spel", () => cmd("menu"));
-    if (st.scherm === "einde") return zeg("Kijk naar het grote scherm!", 24);
+    if (st.scherm === "einde") {
+      if (st.spel === "keuken" && w.type === "keukenUitslag") return bouwKeukenUitslag(v, w);
+      return zeg("Kijk naar het grote scherm!", 24);
+    }
     const spel = SPELLEN[st.spel];
     if (st.scherm === "uitleg") {
       zeg(spel.naam, 30).style.margin = "4px";
@@ -366,9 +371,9 @@ function gsm() {
         if (st.spel === "keuken") {
           const hulp = document.createElement("div"); hulp.className = "keuken-hulp";
           [
-            "1. Kijk naar het grote scherm: daar staat het gerecht en het ingrediënt.",
+            "1. Alles wat je nodig hebt staat op je telefoon. Iedereen krijgt een andere opdracht.",
             "2. SNIJDEN: tik of swipe het juiste ingrediënt omhoog. ROEREN: draai met je vinger een grote cirkel over de lepel.",
-            "3. Doe je actie wanneer de naald GROEN is. Bij de stemming tik je op een naam of op ‘Geen saboteur’."
+            "3. Doe je eigen opdracht wanneer de naald GROEN is. Bij de stemming tik je op een naam of op ‘Geen saboteur’."
           ].forEach(tekst => { const regel = document.createElement("p"); regel.textContent = tekst; hulp.append(regel); });
           v.append(hulp);
         } else zeg(spel.uitleg, 20);
@@ -407,6 +412,7 @@ function gsm() {
     }
     if (w.type === "keuken") return bouwKeuken(v, w);
     if (w.type === "keukenStem") return bouwKeukenStem(v, w);
+    if (w.type === "keukenUitslag") return bouwKeukenUitslag(v, w);
     if (w.type === "stick") return bouwStick(v);
     if ((w.type === "zwaard" || w.type === "schud") && !sensoren[st.spel].aan) {
       if (bewegingsFouten[st.spel]) zeg(bewegingsFouten[st.spel], 16);
@@ -491,13 +497,24 @@ function gsm() {
     const rol = document.createElement("div"); rol.className = "keuken-rol"; rol.textContent = w.rolLabel; v.append(rol);
     if (w.event === "stroom") zeg("⚡ Stroompanne! Blijf doorgaan met koken.", 17);
     else if (w.event === "wissel") zeg("🔄 Postwissel! De volgende opdracht verandert.", 17);
-    else if (w.event === "vip") zeg("⭐ VIP-bonnetje! Dit gerecht telt dubbel.", 17);
+    if (w.vip) zeg("⭐ VIP-bestelling: dit gerecht telt dubbel.", 17);
+    const timer = document.createElement("p"); timer.className = "keuken-timer"; v.append(timer);
+    const ontvangenOp = Date.now();
+    const updateTimer = () => {
+      const rondeSeconden = Math.max(0, Math.ceil((w.rondeMs - (Date.now() - ontvangenOp)) / 1000));
+      const taakSeconden = Math.max(0, Math.ceil((w.taakMs - (Date.now() - ontvangenOp)) / 1000));
+      const ronde = Math.floor(rondeSeconden / 60) + ":" + String(rondeSeconden % 60).padStart(2, "0");
+      timer.textContent = (w.taak && !w.ingediend ? "⏱ Jouw opdracht: " + taakSeconden + " s · " : "") + "Ronde: " + ronde;
+    };
+    updateTimer(); keukenTicker = setInterval(updateTimer, 250);
     if (w.ingediend) { zeg("✅ In de pan! Wacht op de volgende opdracht.", 22); return; }
-    if (!w.taak) { zeg("Kijk naar het grote scherm. Zodra de bestelling verschijnt, voer je de opdracht hieronder uit.", 18); return; }
-    zeg("Bestelling " + (w.gerechtNr + 1) + "/5 · " + w.gerecht, 23);
-    zeg("Voortgang: " + w.voortgang + "/" + w.doel, 16);
+    if (!w.taak) { zeg("Je persoonlijke opdracht verschijnt hier vanzelf. Iedereen krijgt een andere taak.", 18); return; }
+    zeg("JOUW OPDRACHT · " + w.gerecht + " (" + (w.gerechtNr + 1) + "/5)", 23);
+    zeg("Ingrediënt: " + w.emoji + " " + w.ingrediënt, 21);
+    zeg("Gerechtvoortgang: " + w.voortgang + "/" + w.doel, 16);
     zeg(w.soort === "snijden" ? "SNIJDEN: tik of swipe het JUISTE ingrediënt omhoog." : "ROEREN: draai met je vinger een grote cirkel over de lepel.", 19);
     zeg("Doe dit wanneer de naald in het GROENE vak staat.", 16);
+    zeg("Je hebt 4 seconden. Volg alleen deze opdracht op jouw telefoon.", 15);
     const meter = document.createElement("div"); meter.className = "keuken-meter";
     const naald = document.createElement("span"); naald.className = "keuken-naald";
     naald.style.animationDelay = "-" + (Math.max(0, w.sindsStart || 0) % 1200) + "ms";
@@ -557,9 +574,36 @@ function gsm() {
   function bouwKeukenStem(v, w) {
     const rol = document.createElement("div"); rol.className = "keuken-rol"; rol.textContent = w.rolLabel; v.append(rol);
     zeg(w.gestemd ? "✅ Stem opgeslagen. Wacht op de onthulling…" : "Tik op de naam van wie je verdenkt. Denk je dat er geen saboteur is? Kies ‘Geen saboteur’.", 20);
+    const timer = document.createElement("p"); timer.className = "keuken-timer"; v.append(timer);
+    const ontvangenOp = Date.now();
+    const updateTimer = () => {
+      const resterend = Math.max(0, Math.ceil((w.stemMs - (Date.now() - ontvangenOp)) / 1000));
+      timer.textContent = "Stemmen: " + w.stemAantal + "/" + w.spelers.length + " · sluit over " + resterend + " s";
+    };
+    updateTimer(); keukenTicker = setInterval(updateTimer, 250);
     if (w.gestemd) return;
     for (const speler of w.spelers) knop(v, speler.naam, () => stuur({ keukenStem: speler.id }), "keuken-stem");
     knop(v, "🙌 Geen saboteur", () => stuur({ keukenStem: "geen" }), "keuken-stem");
+  }
+
+  function bouwKeukenUitslag(v, w) {
+    zeg(w.fase === "stemOnthullen" ? "🗳️ Dit zijn de stemmen" : w.fase === "rollen" ? "🕵️ De onthulling" :
+      w.fase === "statistiek" ? "📊 Keukenstatistiek" : "🏆 Ronde afgelopen", 25);
+    if (w.fase === "stemOnthullen") {
+      w.stemmen.forEach(p => zeg(p.naam + ": " + p.aantal + " stem" + (p.aantal === 1 ? "" : "men"), 18));
+      zeg("Geen saboteur: " + w.geenStemmen + " stem" + (w.geenStemmen === 1 ? "" : "men"), 18);
+    }
+    if (w.fase === "rollen") zeg(w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 21);
+    if (w.fase === "statistiek") {
+      zeg(w.saboteurs.length ? "Saboteur(s): " + w.saboteurs.join(", ") : "Er was geen saboteur!", 18);
+      zeg(w.statistiek, 19);
+      zeg("Gerechten klaar: " + w.gerechten + "/5 · VIP-gerechten: " + w.vipGerechten, 18);
+    }
+    if (w.fase === "einde") {
+      zeg(w.winnaar, 21);
+      w.scores.forEach(p => zeg(p.naam + " — " + p.ronde + " rondepunten · " + p.totaal + " totaal", 17));
+      zeg(w.statistiek, 16);
+    }
   }
 
   function bouwTeken(v, woord) {
@@ -618,11 +662,11 @@ function laptop() {
   const NIVEAUS = ["makkelijk", "normaal", "moeilijk"];
   const WOORDEN = ["huis", "zon", "boom", "vis", "ster", "hart", "fiets", "auto", "kat", "pizza", "bril", "boot", "bloem", "sleutel", "raket", "ijsje", "gitaar", "slak", "kroon", "paraplu", "voetbal", "frietjes", "spook", "trein"];
   const KEUKEN_GERECHTEN = [
-    { naam: "Tomatensoep", ingrediënten: [{ naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "ui", emoji: "🧅", afleider: "knoflook", afleiderEmoji: "🧄" }, { naam: "wortel", emoji: "🥕", afleider: "zoete aardappel", afleiderEmoji: "🍠" }] },
-    { naam: "Pizza", ingrediënten: [{ naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }, { naam: "champignon", emoji: "🍄", afleider: "olijf", afleiderEmoji: "🫒" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }] },
-    { naam: "Burger", ingrediënten: [{ naam: "sla", emoji: "🥬", afleider: "spinazie", afleiderEmoji: "🍃" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }] },
-    { naam: "Pasta pesto", ingrediënten: [{ naam: "basilicum", emoji: "🌿", afleider: "munt", afleiderEmoji: "🍃" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }] },
-    { naam: "Pannenkoeken", ingrediënten: [{ naam: "aardbei", emoji: "🍓", afleider: "tomaat", afleiderEmoji: "🍅" }, { naam: "banaan", emoji: "🍌", afleider: "citroen", afleiderEmoji: "🍋" }, { naam: "ei", emoji: "🥚", afleider: "ui", afleiderEmoji: "🧅" }] }
+    { naam: "Tomatensoep", ingrediënten: [{ naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "ui", emoji: "🧅", afleider: "knoflook", afleiderEmoji: "🧄" }, { naam: "wortel", emoji: "🥕", afleider: "zoete aardappel", afleiderEmoji: "🍠" }, { naam: "zout", emoji: "🧂", afleider: "suiker", afleiderEmoji: "🍬" }] },
+    { naam: "Pizza", ingrediënten: [{ naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }, { naam: "champignon", emoji: "🍄", afleider: "olijf", afleiderEmoji: "🫒" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "zout", emoji: "🧂", afleider: "suiker", afleiderEmoji: "🍬" }] },
+    { naam: "Burger", ingrediënten: [{ naam: "sla", emoji: "🥬", afleider: "spinazie", afleiderEmoji: "🍃" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }, { naam: "zout", emoji: "🧂", afleider: "suiker", afleiderEmoji: "🍬" }] },
+    { naam: "Pasta pesto", ingrediënten: [{ naam: "basilicum", emoji: "🌿", afleider: "munt", afleiderEmoji: "🍃" }, { naam: "tomaat", emoji: "🍅", afleider: "rode peper", afleiderEmoji: "🌶️" }, { naam: "kaas", emoji: "🧀", afleider: "boter", afleiderEmoji: "🧈" }, { naam: "zout", emoji: "🧂", afleider: "suiker", afleiderEmoji: "🍬" }] },
+    { naam: "Pannenkoeken", ingrediënten: [{ naam: "aardbei", emoji: "🍓", afleider: "tomaat", afleiderEmoji: "🍅" }, { naam: "banaan", emoji: "🍌", afleider: "citroen", afleiderEmoji: "🍋" }, { naam: "ei", emoji: "🥚", afleider: "ui", afleiderEmoji: "🧅" }, { naam: "suiker", emoji: "🍬", afleider: "zout", afleiderEmoji: "🧂" }] }
   ];
   const c = document.createElement("canvas"), qr = document.createElement("div");
   c.setAttribute("role", "img");
@@ -746,32 +790,57 @@ function laptop() {
     return { type: "kijk" };
   }
   function keukenView(p) {
-    if (scherm !== "spel") return { type: "kijk", tekst: "Kijk naar het grote scherm!" };
     const rolLabel = p.rol === "saboteur" ? "😈 Jij bent de saboteur" : "👩‍🍳 Jij bent kok";
+    if (S.fase === "einde") return {
+      type: "keukenUitslag", fase: "einde", winnaar,
+      statistiek: S.gerechtStatistiek,
+      scores: deel.map(q => ({
+        naam: q.naam, ronde: S.puntenRonde.get(q) || 0, totaal: q.punten
+      }))
+    };
+    if (scherm !== "spel") return { type: "kijk", tekst: "Kijk naar het grote scherm!" };
     if (S.fase === "koken") {
-      const taak = S.opdracht;
+      const opdracht = S.opdracht;
+      const taak = opdracht?.taken.get(p);
       return {
         type: "keuken", rolLabel, saboteur: p.rol === "saboteur",
         gerecht: KEUKEN_GERECHTEN[S.gerechtNr]?.naam, gerechtNr: S.gerechtNr,
         voortgang: S.voortgang, doel: S.voortgangDoel, vip: S.vipGerecht === S.gerechtNr,
         event: S.event?.type, wisselNr: S.wisselNr,
-        taakId: taak?.id, taak: taak ? true : false, ingediend: !!taak && taak.antwoorden.has(p),
+        rondeMs: Math.max(0, (S.tot || nu() + 180000) - nu()),
+        taakMs: opdracht ? Math.max(0, opdracht.deadline - nu()) : 0,
+        taakId: taak?.id, taak: !!taak, ingediend: !!opdracht && opdracht.antwoorden.has(p),
         soort: taak?.soort, ingrediënt: taak?.ingrediënt.naam, emoji: taak?.ingrediënt.emoji,
         afleider: taak?.ingrediënt.afleider, afleiderEmoji: taak?.ingrediënt.afleiderEmoji,
-        sindsStart: taak ? Math.max(0, nu() - taak.start) : 0
+        sindsStart: taak ? Math.max(0, nu() - opdracht.start) : 0
       };
     }
     if (S.fase === "stemmen") return {
       type: "keukenStem", rolLabel, gestemd: S.stemmen.has(p),
+      stemAantal: S.stemmen.size, stemMs: Math.max(0, S.stemDeadline - nu()),
       spelers: deel.map(q => ({ id: q.id, naam: q.naam }))
     };
-    if (S.fase === "stemOnthullen") return { type: "kijk", tekst: "De stemmen worden onthuld op het grote scherm…" };
-    if (S.fase === "rollen") return { type: "kijk", tekst: "De geheime rollen worden onthuld…" };
-    if (S.fase === "statistiek") return { type: "kijk", tekst: "De chef telt de grootste keukenblunder…" };
+    if (S.fase === "stemOnthullen") {
+      const telling = new Map(deel.map(q => [q, 0]));
+      let geenStemmen = 0;
+      for (const doel of S.stemmen.values()) {
+        if (doel) telling.set(doel, telling.get(doel) + 1);
+        else geenStemmen++;
+      }
+      return {
+        type: "keukenUitslag", fase: "stemOnthullen", geenStemmen,
+        stemmen: deel.map(q => ({ naam: q.naam, aantal: telling.get(q) }))
+      };
+    }
+    if (S.fase === "rollen" || S.fase === "statistiek") return {
+      type: "keukenUitslag", fase: S.fase,
+      saboteurs: deel.filter(q => S.saboteurs.has(q)).map(q => q.naam),
+      statistiek: S.gerechtStatistiek, gerechten: S.gerechtenKlaar, vipGerechten: S.vipGerechten
+    };
     return { type: "kijk", tekst: "Kijk naar het grote scherm!" };
   }
-  function meld() {
-    for (const p of spelers) {
+  function meld(alleen = null) {
+    for (const p of alleen ? [alleen] : spelers) {
       const s = { uit: GameRules.disabledGames(uitgezet, ["rendier"], kerst), kerst, naam: p.naam, kleur: p.kleur, leider: p === leider, leiderNaam: leider.naam, scherm, spel, modus, chat, aantal: spelers.length,
         netwerk: spelers.map(q => ({ naam: q.naam, status: netwerkStatus(q) })) };
       if (scherm !== "lobby") s.view = view(p);
@@ -1379,15 +1448,18 @@ function laptop() {
   function startKeukenTaak(t) {
     const gerecht = KEUKEN_GERECHTEN[S.gerechtNr];
     if (!gerecht) return beginKeukenStem(t, "alle gerechten klaar");
-    const ingrediënt = gerecht.ingrediënten[S.taakNummer % gerecht.ingrediënten.length];
     const soort = S.volgendSoort || (Math.random() < 0.5 ? "snijden" : "roeren");
     S.volgendSoort = null;
     S.laatsteSoort = soort;
     S.taakNummer++;
+    const id = S.taakNummer + ":" + S.gerechtNr + ":" + Math.floor(t);
+    const opdrachten = GameRules.keukenOpdrachten(deel, gerecht.ingrediënten, S.taakNummer - 1, soort);
     S.opdracht = {
-      id: S.taakNummer + ":" + S.gerechtNr + ":" + Math.floor(t),
-      soort, ingrediënt, gerecht: S.gerechtNr, start: t, deadline: t + 4000,
+      id, soort, ingrediënt: opdrachten[0].ingrediënt, gerecht: S.gerechtNr, start: t, deadline: t + 4000,
       klok: t, antwoorden: new Map(),
+      taken: new Map(opdrachten.map(({ player, ingrediënt, soort: taakSoort }, index) => [
+        player, { id: id + ":" + index, ingrediënt, soort: taakSoort, gerecht: S.gerechtNr }
+      ])),
       botAntwoordTijden: new Map(botsInGame.map(p => [p, t + 1200 * (0.4 + Math.random() * 0.2)]))
     };
     meld();
@@ -1395,35 +1467,36 @@ function laptop() {
 
   function keukenActie(p, actie, meldd = true) {
     const opdracht = S.opdracht;
-    if (S.fase !== "koken" || !opdracht || !actie || typeof actie !== "object" || actie.taakId !== opdracht.id ||
+    const taak = opdracht?.taken.get(p);
+    if (S.fase !== "koken" || !opdracht || !taak || !actie || typeof actie !== "object" || actie.taakId !== taak.id ||
       opdracht.antwoorden.has(p) || nu() > opdracht.deadline || !Number.isInteger(actie.keuze)) return;
-    if (opdracht.soort === "snijden" && actie.keuze !== 0 && actie.keuze !== 1) return;
-    if (opdracht.soort === "roeren" && actie.keuze !== 0) return;
+    if (taak.soort === "snijden" && actie.keuze !== 0 && actie.keuze !== 1) return;
+    if (taak.soort === "roeren" && actie.keuze !== 0) return;
     const fase = ((nu() - opdracht.klok) % 1200) / 1200;
     opdracht.antwoorden.set(p, {
       keuze: actie.keuze,
       saboteer: actie.saboteer === true && p.rol === "saboteur",
       groen: fase >= 0.38 && fase <= 0.62
     });
-    if (meldd) meld();
+    if (meldd) meld(p);
     return true;
   }
 
   function keukenBotActies(t) {
     const opdracht = S.opdracht;
     if (!opdracht) return;
-    let gewijzigd = false;
     for (const [p, actietijd] of opdracht.botAntwoordTijden) {
       if (t < actietijd) continue;
       opdracht.botAntwoordTijden.delete(p);
+      const taak = opdracht.taken.get(p);
+      if (!taak) continue;
       const saboteerKans = niveau === "moeilijk" ? 0.85 : niveau === "normaal" ? 0.65 : 0.4;
-      gewijzigd = keukenActie(p, {
-        taakId: opdracht.id,
+      keukenActie(p, {
+        taakId: taak.id,
         keuze: 0,
         saboteer: p.rol === "saboteur" && Math.random() < saboteerKans
-      }, false) || gewijzigd;
+      }, false);
     }
-    if (gewijzigd) meld();
   }
 
   function keukenStem(p, doelId) {
@@ -1483,13 +1556,13 @@ function laptop() {
       S.event = { type, label: "VIP-BONNETJE — dit gerecht telt dubbel", einde: Infinity };
       S.vipGerecht = S.gerechtNr;
     }
-    meld();
+    if (!S.opdracht) meld();
   }
 
-  function keukenFout(p, type, opdracht, t, antwoord) {
+  function keukenFout(p, type, opdracht, taak, t, antwoord) {
     const vip = S.event?.type === "vip" && S.vipGerecht === opdracht.gerecht;
     S.fouten.push({ type, tijd: t + 8000 + Math.random() * 4000, gerecht: opdracht.gerecht, vip });
-    if (type === "verkeerd" && opdracht.ingrediënt.naam === "tomaat" && antwoord?.keuze === 1) p.rodePepers++;
+    if (type === "verkeerd" && taak.ingrediënt.naam === "tomaat" && antwoord?.keuze === 1) p.rodePepers++;
     if (type === "verkeerd" || type === "bedorven") S.vertraging = Math.min(4000, S.vertraging + 800);
   }
 
@@ -1497,6 +1570,7 @@ function laptop() {
     const opdracht = S.opdracht;
     if (!opdracht) return;
     for (const p of deel) {
+      const taak = opdracht.taken.get(p);
       const antwoord = opdracht.antwoorden.get(p);
       let fout = null;
       let teltMee = !!antwoord;
@@ -1504,9 +1578,9 @@ function laptop() {
       else if (antwoord.saboteer) {
         fout = ["verkeerd", "klonter", "vlam"][Math.floor(Math.random() * 3)];
         teltMee = fout !== "verkeerd";
-      } else if (opdracht.soort === "snijden" && antwoord.keuze !== 0) { fout = "verkeerd"; teltMee = false; }
-      else if (!antwoord.groen) fout = opdracht.soort === "snijden" ? "verkeerd" : "klonter";
-      if (fout) keukenFout(p, fout, opdracht, t, antwoord);
+      } else if (taak.soort === "snijden" && antwoord.keuze !== 0) { fout = "verkeerd"; teltMee = false; }
+      else if (!antwoord.groen) fout = taak.soort === "snijden" ? "verkeerd" : "klonter";
+      if (fout) keukenFout(p, fout, opdracht, taak, t, antwoord);
       if (teltMee) S.voortgang++;
     }
     S.opdracht = null;
@@ -1552,6 +1626,7 @@ function laptop() {
 
   function keukenEinde() {
     const punten = GameRules.keukenPuntverdeling(deel, S.stemmen, S.gerechtenKlaar, S.vipGerechten);
+    S.puntenRonde = punten;
     const hoogste = Math.max(0, ...deel.map(p => punten.get(p) || 0));
     const winnaars = deel.filter(p => (punten.get(p) || 0) === hoogste);
     const gelijk = winnaars.length > 1;
@@ -1590,7 +1665,7 @@ function laptop() {
       if (S.event && S.event.type !== "vip" && t >= S.event.einde) {
         S.event = null;
         S.volgendEvent = t + 18000 + Math.random() * 8000;
-        meld();
+        if (!S.opdracht) meld();
       }
       if (!S.event && t >= S.volgendEvent) keukenEvent(t);
       if (S.opdracht) keukenBotActies(t);
@@ -1815,8 +1890,8 @@ function laptop() {
       tekst("LOPENDE BAND", 280, 470, 32, "#ffd93d");
       g.fillStyle = "#48554f"; g.fillRect(135, 525, 290, 76);
       for (let x = 145 + (t / 15 % 60); x < 420; x += 60) bol(x, 563, 8, "#b8b8b8");
-      tekst(S.opdracht?.ingrediënt?.emoji || "🍽️", 280, 555, 64);
-      tekst(S.opdracht ? S.opdracht.ingrediënt.naam.toUpperCase() : "NIEUWE BESTELLING", 280, 635, 25);
+      tekst(S.opdracht ? "📱" : "🍽️", 280, 555, 64);
+      tekst(S.opdracht ? "EIGEN OPDRACHT" : "NIEUWE BESTELLING", 280, 635, 25);
 
       kaart(590, 405, 420, 335, "#3b4a43");
       tekst(S.gerechtNr < 5 ? KEUKEN_GERECHTEN[S.gerechtNr].naam : "Bestelling klaar", W / 2, 450, 36, "#fff");
@@ -1833,13 +1908,12 @@ function laptop() {
       if (S.event?.type === "vip") tekst("⭐ VIP-BONNETJE", W / 2, 770, 30, "#ffd93d");
 
       kaart(1120, 430, 390, 300, "#33453d");
-      tekst("BESTELLING", 1315, 470, 32, "#ffd93d");
+      tekst("IEDEREEN EEN EIGEN TAAK", 1315, 470, 27, "#ffd93d", false, 360);
       if (S.opdracht) {
-        tekst(S.opdracht.soort === "snijden" ? "🔪 SNIJDEN" : "🥄 ROEREN", 1315, 535, 38);
-        tekst(S.opdracht.ingrediënt.emoji + " " + S.opdracht.ingrediënt.naam, 1315, 595, 34);
-        tekst("Iedereen samen · " + Math.max(0, Math.ceil((S.opdracht.deadline - t) / 1000)) + " s", 1315, 642, 22, "#d5e0d9");
-        tekst(S.opdracht.soort === "snijden" ? "OP JE TELEFOON: tik of swipe het juiste ingrediënt omhoog." : "OP JE TELEFOON: roer met je vinger een grote cirkel.", 1315, 682, 19, "#ffd93d", false, 360);
-        tekst("Doe het wanneer de naald GROEN is.", 1315, 712, 19, "#fff", false, 360);
+        tekst("Opdrachten binnen: " + S.opdracht.antwoorden.size + "/" + deel.length, 1315, 540, 30, "#fff", false, 360);
+        tekst("Jouw telefoon toont jouw eigen ingrediënt en actie.", 1315, 590, 23, "#d5e0d9", false, 350);
+        tekst("Voer je opdracht binnen 4 seconden uit.", 1315, 635, 23, "#ffd93d", false, 350);
+        tekst("Volg alleen de instructies op je telefoon.", 1315, 680, 21, "#fff", false, 350);
       }
       if (S.event?.type === "stroom") {
         g.fillStyle = "rgba(0,0,0,0.94)"; g.fillRect(0, 0, W, H);

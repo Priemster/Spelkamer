@@ -107,6 +107,18 @@ test("Keukenchaos assigns the three role variants privately and within its playe
   assert.throws(() => rules.keukenRollen([...players, {}, {}, {}]), RangeError);
 });
 
+test("Keukenchaos gives each player a distinct personal ingredient-and-action task", () => {
+  const players = Array.from({ length: 8 }, (_, id) => ({ id }));
+  const ingredients = Array.from({ length: 4 }, (_, id) => ({ id }));
+  for (let ronde = 0; ronde < 8; ronde++) {
+    const taken = rules.keukenOpdrachten(players, ingredients, ronde);
+    assert.equal(taken.length, players.length);
+    assert.equal(new Set(taken.map(({ soort, ingrediënt }) => `${soort}:${ingrediënt.id}`)).size, players.length);
+    assert.ok(taken.every((taak, index) => taak.player === players[index]));
+  }
+  assert.throws(() => rules.keukenOpdrachten(players, ingredients.slice(0, 3), 0), RangeError);
+});
+
 test("Keukenchaos awards dish, correct-vote, no-saboteur, and escape points", () => {
   const koks = Array.from({ length: 3 }, (_, id) => ({ id, rol: "kok" }));
   const geenSaboteur = new Map(koks.map(player => [player, null]));

@@ -112,6 +112,25 @@
     return { variant: "dubbel", saboteurs: gekozen.slice(0, 2) };
   }
 
+  function keukenOpdrachten(players, ingredients, taakNummer, eersteSoort = "snijden") {
+    if (!Array.isArray(players) || !players.length || !Array.isArray(ingredients) || !ingredients.length ||
+      !Number.isInteger(taakNummer) || taakNummer < 0 || !["snijden", "roeren"].includes(eersteSoort) ||
+      players.length > ingredients.length * 2) {
+      throw new RangeError("Ongeldige Keukenchaos-opdrachten");
+    }
+    const soortenPerIngrediënt = ingredients.length;
+    return players.map((player, index) => {
+      const plek = (taakNummer + index) % (soortenPerIngrediënt * 2);
+      return {
+        player,
+        ingrediënt: ingredients[plek % soortenPerIngrediënt],
+        soort: plek < soortenPerIngrediënt
+          ? eersteSoort
+          : eersteSoort === "snijden" ? "roeren" : "snijden"
+      };
+    });
+  }
+
   function keukenPuntverdeling(players, stemmen, gerechten, vipGerechten = 0) {
     const punten = new Map(players.map(player => [player, 0]));
     const saboteurs = players.filter(player => player.rol === "saboteur");
@@ -202,6 +221,7 @@
     disabledGames,
     rendierSnelheid,
     keukenRollen,
+    keukenOpdrachten,
     keukenPuntverdeling,
     penaltyRounds,
     penaltyPair,
