@@ -1222,15 +1222,6 @@ function laptop() {
       tekst(p.naam, p.x, p.y + r + 24, 26, p.kleur);
     }
     if (spel === "bal") { bol(S.bal.x, S.bal.y, 24, "#ffffff"); bol(S.bal.x, S.bal.y, 9, "#222222"); }
-    if (spel === "rendier") {
-      g.save(); g.globalAlpha = 0.9; g.fillStyle = "#102a43";
-      g.beginPath(); g.roundRect(1270, 94, 300, S.gouden ? 214 : 176, 18); g.fill(); g.restore();
-      tekst("🏆 TOP CADEAUJAGERS", 1420, 120, 23, "#ffd93d");
-      [...deel].sort((a, b) => b.buit - a.buit).slice(0, 3).forEach((p, i) => {
-        tekst(["🥇", "🥈", "🥉"][i] + " " + p.naam + "  " + p.buit, 1290, 160 + i * 34, 22, p.kleur, true, 255);
-      });
-      if (S.gouden) tekst("✨ GOUD CADEAU IS ER! ✨", 1420, 278, 18, "#ffd93d");
-    }
   }
 
   function beweegbeeld(t) {
