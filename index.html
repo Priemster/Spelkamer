@@ -138,15 +138,23 @@ start();
 
 /* ================= GSM ================= */
 function gsm() {
-  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0, relayNext = false;
-  const relayConfig = {
-    iceTransportPolicy: "relay",
-    iceServers: [{
-      urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
-      username: "peerjs",
-      credential: "peerjsp"
-    }]
-  };
+  let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0, strategie = 0;
+  /* Verbindingswegen die de gsm om de beurt probeert als de vorige niet lukt:
+     0 = standaard (STUN + TURN van PeerJS), 1 = alleen via TURN van PeerJS,
+     2 = alleen via TURN op poort 80/443 (werkt ook als UDP of 3478 geblokkeerd is),
+     3 = standaard met extra STUN-servers. */
+  const STRATEGIEEN = [
+    undefined,
+    { config: { iceTransportPolicy: "relay", iceServers: [{
+      urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }] } },
+    { config: { iceTransportPolicy: "relay", iceServers: [{
+      urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turns:openrelay.metered.ca:443?transport=tcp"],
+      username: "openrelayproject", credential: "openrelayproject" }] } },
+    { config: { iceServers: [
+      { urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:global.stun.twilio.com:3478" },
+      { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }] } }
+  ];
   let schermSlot = null, schermSlotAanvragen = false, laatsteKeukenWissel = 0, keukenTicker = null;
   let id = "";
   try { id = sessionStorage.getItem("partyid") || ""; } catch (e) {}
@@ -226,19 +234,19 @@ function gsm() {
     conn = null;
     if (vorigePeer) vorigePeer.destroy();
     laatstePong = 0;
-    peer = new Peer(relayNext ? { config: relayConfig } : undefined);
+    peer = new Peer(STRATEGIEEN[strategie]);
     const mijn = peer;
     let opnieuwTimer, antwoordTimer;
     const opnieuw = (bericht, relayFailure = false) => {
       if (mijn !== peer || weg || opnieuwTimer) return;
-      if (relayFailure) relayNext = !relayNext;
+      if (relayFailure) strategie = (strategie + 1) % STRATEGIEEN.length;
       toonVerbinding(bericht || "Verbinding weg, ik probeer opnieuw...");
       opnieuwTimer = setTimeout(() => { opnieuwTimer = null; if (mijn === peer) verbind(); }, 2000);
     };
     const te = setTimeout(() => {
       if (mijn !== peer || (conn && conn.open)) return;
-      opnieuw(mijn.open ? "Verbinden met de spelleider niet gelukt (stap 2), ik probeer opnieuw..." : "Verbinden met de PeerJS-server niet gelukt (stap 1), ik probeer opnieuw...", !!conn);
-    }, 10000);
+      opnieuw(mijn.open ? "Verbinden met de spelleider niet gelukt (stap 2, weg " + (strategie + 1) + " van " + STRATEGIEEN.length + "), ik probeer opnieuw..." : "Verbinden met de PeerJS-server niet gelukt (stap 1), ik probeer opnieuw...", !!conn);
+    }, 8000);
     peer.on("error", e => opnieuw("Verbindingsfout (" + ((e && e.type) || "onbekend") + (peer.open ? ", stap 2" : ", stap 1") + "), ik probeer opnieuw...", !!conn));
     peer.on("open", () => {
       const k = peer.connect(kamer); conn = k;
