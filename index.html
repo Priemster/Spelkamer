@@ -235,8 +235,11 @@ function gsm() {
       toonVerbinding(bericht || "Verbinding weg, ik probeer opnieuw...");
       opnieuwTimer = setTimeout(() => { opnieuwTimer = null; if (mijn === peer) verbind(); }, 2000);
     };
-    const te = setTimeout(() => { if (mijn === peer && !(conn && conn.open)) opnieuw(undefined, !!conn); }, 10000);
-    peer.on("error", () => opnieuw("Verbindingsfout, ik probeer opnieuw...", !!conn));
+    const te = setTimeout(() => {
+      if (mijn !== peer || (conn && conn.open)) return;
+      opnieuw(mijn.open ? "Verbinden met de spelleider niet gelukt (stap 2), ik probeer opnieuw..." : "Verbinden met de PeerJS-server niet gelukt (stap 1), ik probeer opnieuw...", !!conn);
+    }, 10000);
+    peer.on("error", e => opnieuw("Verbindingsfout (" + ((e && e.type) || "onbekend") + (peer.open ? ", stap 2" : ", stap 1") + "), ik probeer opnieuw...", !!conn));
     peer.on("open", () => {
       const k = peer.connect(kamer); conn = k;
       k.on("open", () => {
