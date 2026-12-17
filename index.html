@@ -99,6 +99,8 @@ const EMOTES = ["😂", "😡", "🔥", "💀", "👑", "🤡", "EZ"];
 const AVATARS = ["😎", "🤠", "🦊", "🐸", "🐼", "🦄", "🐙", "👻", "🐵", "🦖", "🐧", "🐯", "🦉", "🐲", "🥷", "🧙"];
 const metAvatar = p => (p.avatar ? p.avatar + " " : "") + p.naam;
 const STICK = ["sumo", "spoor", "bom", "munt", "rendier"];
+/* Spellen die alleen zichtbaar en speelbaar zijn in de testmodus (instellingen → opties). */
+const TESTSPELLEN = ["zwaard", "spoor", "keuken"];
 const SPELLEN = {
   sumo:    { naam: "Sumo", actie: "STOOT", duur: 60, min: 2, kleur: "#e76f51", uitleg: "Duw de anderen uit de ring. Knop = stoot." },
   spoor:   { naam: "Spoorgevecht", actie: "TURBO", duur: 60, min: 2, kleur: "#8e5cd9", uitleg: "Raak geen spoor of muur. Knop = turbo." },
@@ -114,6 +116,25 @@ const SPELLEN = {
   rendier: { naam: "Rendier Rally", actie: "SPRINT", duur: 60, min: 2, kleur: "#7c2d12", uitleg: "Stuur met joystick. Gouden cadeau = 3 punten; sneeuwpoppen kosten er 1." }
 };
 Object.assign(SPELLEN, GameExtra.SPELLEN);
+/* Uitleg in drie korte stappen per spel; getoond op het grote scherm en op de gsm voor "Ik snap het". */
+const STAPPEN = {
+  sumo: ["Beweeg je bolletje met de joystick op je gsm.", "Tik op STOOT om anderen de ring uit te duwen.", "Wie als laatste in de ring staat wint. Is de tijd om, dan wint wie het dichtst bij het midden staat."],
+  spoor: ["Stuur met de joystick. Je laat een spoor achter je.", "Raak je een muur of een spoor, dan ben je uit. Tik op TURBO voor een sprintje.", "De laatste die overblijft wint."],
+  bom: ["Beweeg met de joystick. Eén speler heeft de bom.", "Wie de bom heeft, raakt een ander aan om hem door te geven. Tik op SPRINT om sneller te zijn.", "Na een tijdje ontploft de bom: wie hem dan heeft, is uit. De laatste overlevende wint."],
+  munt: ["Beweeg met de joystick en raap zoveel mogelijk munten.", "Tik op SPRINT tegen iemand aan om munten van hem te stelen.", "Na 30 seconden wint wie de meeste munten heeft."],
+  zwaard: ["Houd je gsm plat, bovenkant naar het scherm, en zwaai om te richten. Lukt dat niet? Tik een vak.", "Hak de woorden die omhoog komen.", "Raak de BOM niet! Wie na 45 seconden de meeste punten heeft, wint."],
+  freeze: ["Schud je gsm om vooruit te lopen (of tik op de knop als schudden niet werkt).", "Kijkt de pop naar jou? Houd je gsm dan STIL, anders begin je opnieuw.", "Wie het eerst bovenaan is, wint."],
+  schreeuw: ["Zet je microfoon aan als dat gevraagd wordt.", "Roep of blaas zo hard je kunt: dan stijgt jouw raket.", "Wie als eerste de maan bereikt, of na 40 seconden het hoogst staat, wint."],
+  teken: ["Eén speler krijgt een woord en tekent het op zijn gsm.", "De anderen typen zo snel mogelijk wat het is.", "Goed geraden geeft punten. Wie na alle rondes de meeste heeft, wint."],
+  penalty: ["Telkens trapt één speler en duikt een andere.", "Kies in het geheim een van de 6 vakken: de trapper waar hij schiet, de keeper waar hij duikt.", "Wie na alle rondes de meeste punten heeft, wint."],
+  saboteur: ["Houd de knop vast om je geheime rol te zien: bouwer of saboteur.", "Om de beurt tik je als de streep in het groen staat. De saboteur mist expres, maar niet te opvallend.", "Stem de saboteur eruit. Is de raket af of is hij weg, dan winnen de bouwers; anders wint hij."],
+  rendier: ["Stuur met de joystick. Tik op SPRINT voor een snelle ruk.", "Gouden cadeaus geven 3 punten, sneeuwpoppen kosten 1 punt. Op ijs glij je door.", "Wie na 60 seconden de meeste punten heeft, wint."],
+  ritme: ["Er zijn drie kleuren. Noten schuiven naar een lijn.", "Tik de knop met de juiste kleur precies als de noot op de lijn valt.", "Wie aan het einde de meeste goede tikken heeft, wint."],
+  stopwatch: ["Op het grote scherm staat een tijd, bijvoorbeeld 7 seconden.", "Tik op STOP precies als je denkt dat die tijd voorbij is.", "Er zijn 3 rondes. Wie het dichtst bij de tijd zit, scoort het meest."],
+  touw: ["Je zit in een ploeg: blauw trekt naar links, roze naar rechts.", "Tik zo snel je kunt om het touw naar jouw kant te trekken.", "Is het touw aan jouw kant, of staat het na 25 seconden dichter bij jou, dan wint jouw ploeg."],
+  katapult: ["Als het jouw beurt is: sleep op je gsm naar achteren om te richten.", "Laat los om te schieten.", "Sloop zoveel mogelijk van de toren. Wie de meeste blokken raakt, wint."],
+  geheugen: ["Kijk goed naar de kleuren die oplichten.", "Tik ze daarna na in dezelfde volgorde.", "Eén fout en je ligt eruit. De rij wordt steeds langer; de laatste die overblijft wint."]
+};
 const simpel = t => String(t).normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
 const laadScript = src => new Promise((resolve, reject) => {
   const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s);
@@ -362,12 +383,13 @@ function gsm() {
       }
       l.append(r);
     }
-    if (tab === "spellen") for (const [k, sp] of Object.entries(SPELLEN).filter(([k]) => k !== "keuken" && (st.kerst || k !== "rendier"))) {
+    if (tab === "spellen") for (const [k, sp] of Object.entries(SPELLEN).filter(([k]) => (st.kerst || k !== "rendier") && (st.test || !TESTSPELLEN.includes(k)))) {
       const aan = !st.uit.includes(k);
       knop(l, (aan ? "✅ " : "❌ ") + sp.naam, () => cmd("wissel", k), aan ? "" : "af");
     }
     if (tab === "opties") {
       knop(l, st.kerst ? "🎄 Kerstmodus aan" : "🎄 Kerstmodus uit", () => cmd("kerst"));
+      knop(l, st.test ? "🧪 Testmodus aan" : "🧪 Testmodus uit", () => cmd("test"));
       knop(l, st.slot ? "🔒 Kamer op slot" : "🔓 Kamer open", () => cmd("slot"));
       knop(l, st.modus === "solo" ? "👤 Solo (wissel)" : "👥 Multiplayer (wissel)", () => cmd(st.modus === "solo" ? "multi" : "solo"));
       const botRij = document.createElement("div"); botRij.className = "rij"; l.append(botRij);
@@ -425,6 +447,10 @@ function gsm() {
             "2. SNIJDEN: tik of swipe het juiste ingrediënt omhoog. ROEREN: draai met je vinger een grote cirkel over de lepel.",
             "3. Doe je eigen opdracht wanneer de naald GROEN is. Bij de stemming tik je op een naam of op ‘Geen saboteur’."
           ].forEach(tekst => { const regel = document.createElement("p"); regel.textContent = tekst; hulp.append(regel); });
+          v.append(hulp);
+        } else if (STAPPEN[st.spel]) {
+          const hulp = document.createElement("div"); hulp.className = "keuken-hulp";
+          STAPPEN[st.spel].forEach((tekst, i) => { const regel = document.createElement("p"); regel.textContent = (i + 1) + ". " + tekst; hulp.append(regel); });
           v.append(hulp);
         } else zeg(spel.uitleg, 20);
         if (st.spel === "keuken" && w.rolLabel) {
@@ -734,8 +760,10 @@ function laptop() {
     bot: true, id: "bot-" + (i + 1), naam: "Robot " + (i + 1), avatar: "🤖", kleur: KLEUREN[(i + 7) % KLEUREN.length], punten: 0
   }));
   let botsInGame = [], botAantal = 0;
-  const uitgezet = new Set(["keuken"]);
-  let leider = null, modus = null, niveau = "normaal", slot = false, chat = true, geluid = true, lengte = 5, kerst = false;
+  const uitgezet = new Set();
+  const geblokkeerd = () => GameRules.disabledGames(GameRules.disabledGames(uitgezet, ["rendier"], kerst), TESTSPELLEN, testmodus);
+  const zichtbaar = k => (kerst || k !== "rendier") && (testmodus || !TESTSPELLEN.includes(k));
+  let leider = null, modus = null, niveau = "normaal", slot = false, chat = true, geluid = true, lengte = 5, kerst = false, testmodus = false;
   let spel = null, scherm = "lobby", deel = [], start = 0, eind = 0, winnaar = "", rij = [], ronde = 0, melding = "Verbinden...", audio, vorigeTel = 0;
   let deeltjes = [], kreten = [], bellen = [], schud = 0, S = {};
   const kerstVlokken = Array.from({ length: 75 }, (_, i) => ({
@@ -896,7 +924,7 @@ function laptop() {
   }
   function meld(alleen = null) {
     for (const p of alleen ? [alleen] : spelers) {
-      const s = { uit: GameRules.disabledGames(uitgezet, ["rendier"], kerst), kerst, naam: p.naam, avatar: p.avatar, kleur: p.kleur, leider: p === leider, leiderNaam: leider.naam, scherm, spel, modus, chat, aantal: spelers.length,
+      const s = { uit: geblokkeerd(), kerst, test: testmodus, naam: p.naam, avatar: p.avatar, kleur: p.kleur, leider: p === leider, leiderNaam: leider.naam, scherm, spel, modus, chat, aantal: spelers.length,
         netwerk: spelers.map(q => ({ naam: q.naam, status: netwerkStatus(q) })) };
       if (scherm !== "lobby") s.view = view(p);
       if (p === leider) Object.assign(s, {
@@ -970,17 +998,18 @@ function laptop() {
     }
     else if (cmd === "bots" && (arg === -1 || arg === 1)) botAantal = Math.max(modus === "solo" ? 1 : 0, Math.min(15 - (modus === "solo" ? 1 : spelers.length), botAantal + arg));
     else if (cmd === "kerst") kerst = !kerst;
-    else if (cmd === "start" && SPELLEN[arg] && !GameRules.disabledGames(uitgezet, ["rendier"], kerst).includes(arg)) return begin(arg);
-    else if (cmd === "wissel" && SPELLEN[arg] && arg !== "keuken" && (kerst || arg !== "rendier")) {
+    else if (cmd === "test") testmodus = !testmodus;
+    else if (cmd === "start" && SPELLEN[arg] && !geblokkeerd().includes(arg)) return begin(arg);
+    else if (cmd === "wissel" && SPELLEN[arg] && zichtbaar(arg)) {
       if (uitgezet.has(arg)) uitgezet.delete(arg);
       else {
-        const actief = Object.keys(SPELLEN).filter(k => (kerst || k !== "rendier") && !uitgezet.has(k));
+        const actief = Object.keys(SPELLEN).filter(k => zichtbaar(k) && !uitgezet.has(k));
         if (actief.length > 1) uitgezet.add(arg);
       }
     }
     else if (cmd === "toernooi") {
       const n = (modus === "solo" ? 1 : spelers.length) + botAantal;
-      const nietBeschikbaar = GameRules.disabledGames(uitgezet, ["rendier"], kerst);
+      const nietBeschikbaar = geblokkeerd();
       const kan = GameRules.eligibleTournamentGames(SPELLEN, nietBeschikbaar, "multi", n);
       if (n < 2) return fout("Minstens 2 spelers nodig");
       if (!kan.length) return fout("Zet eerst een spel aan");
@@ -1753,8 +1782,8 @@ function laptop() {
 
   function lobby() {
     tekst("PRIEM PARTY", W / 2, 85, 110, "#ffd93d");
-    tekst(!leider ? "Scan de QR-code. De eerste is spelleider!" : "⭐ Spelleider " + leider.naam + (!modus ? " kiest solo of multiplayer" : " kiest een spel") + (slot ? "  🔒" : "") + (kerst ? "  🎄" : ""), W / 2, 180, 38);
-    Object.entries(SPELLEN).filter(([k]) => !uitgezet.has(k) && (kerst || k !== "rendier")).forEach(([, s], i) => {
+    tekst(!leider ? "Scan de QR-code. De eerste is spelleider!" : "⭐ Spelleider " + leider.naam + (!modus ? " kiest solo of multiplayer" : " kiest een spel") + (slot ? "  🔒" : "") + (kerst ? "  🎄" : "") + (testmodus ? "  🧪" : ""), W / 2, 180, 38);
+    Object.entries(SPELLEN).filter(([k]) => !uitgezet.has(k) && zichtbaar(k)).forEach(([, s], i) => {
       const x = 30 + (i % 3) * 415, y = 232 + Math.floor(i / 3) * 105;
       kaart(x, y, 390, 90, s.kleur); tekst(s.naam, x + 195, y + 32, 32, "#fff", false, 370);
       g.font = "500 17px Fredoka, sans-serif"; g.textAlign = "center"; g.fillStyle = "#fff"; g.fillText(s.uitleg, x + 195, y + 68, 366);
@@ -2061,11 +2090,12 @@ function laptop() {
         if (start - t > 3000) {
           kaart(W / 2 - 540, H / 2 - 250, 1080, 500, "#2456c7");
           tekst((ronde ? "Ronde " + ronde + "/" + rij.length + ": " : "") + SPELLEN[spel].naam, W / 2, H / 2 - 175, 70, "#ffd93d");
-          tekst(SPELLEN[spel].uitleg, W / 2, H / 2 - 90, 34, "#fff", false, 1000);
-          tekst("Tik op 'Ik snap het' op je gsm", W / 2, H / 2 - 20, 40);
+          const stappen = STAPPEN[spel] || [SPELLEN[spel].uitleg];
+          stappen.forEach((regel, i) => tekst((stappen.length > 1 ? (i + 1) + ". " : "") + regel, W / 2, H / 2 - 112 + i * 40, 28, "#fff", false, 1020));
+          tekst("Tik op 'Ik snap het' op je gsm", W / 2, H / 2 + 20, 38);
           const mensen = deel.filter(p => !p.bot);
-          mensen.forEach((p, i) => tekst((S.klaar.has(p) ? "✅ " : "⏳ ") + metAvatar(p), W / 2 + ((i % 4) - (Math.min(mensen.length, 4) - 1) / 2) * 250, H / 2 + 70 + Math.floor(i / 4) * 55, 36, p.kleur, false, 230));
-          tekst("Start vanzelf over " + Math.ceil((start - t) / 1000) + " s", W / 2, H / 2 + 210, 26);
+          mensen.forEach((p, i) => tekst((S.klaar.has(p) ? "✅ " : "⏳ ") + metAvatar(p), W / 2 + ((i % 4) - (Math.min(mensen.length, 4) - 1) / 2) * 250, H / 2 + 80 + Math.floor(i / 4) * 50, 34, p.kleur, false, 230));
+          tekst("Start vanzelf over " + Math.ceil((start - t) / 1000) + " s", W / 2, H / 2 + 225, 24);
         } else {
           pijlen(t);
           tekst(Math.max(1, Math.ceil((start - t) / 1000)), W / 2, 260, 160, "#ffd93d");

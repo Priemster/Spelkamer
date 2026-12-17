@@ -174,3 +174,12 @@ test("players get longer to reconnect during an active round", () => {
   assert.equal(rules.reconnectGrace("lobby"), 15000);
   assert.equal(rules.reconnectGrace("spel"), 45000);
 });
+
+test("test-only games stay hidden until test mode is on, independently of seasonal games", () => {
+  const testGames = ["zwaard", "spoor", "keuken"];
+  const stacked = (christmas, test) => rules.disabledGames(rules.disabledGames([], ["rendier"], christmas), testGames, test);
+  assert.deepEqual(stacked(false, false).sort(), ["keuken", "rendier", "spoor", "zwaard"]);
+  assert.deepEqual(stacked(true, false).sort(), ["keuken", "spoor", "zwaard"]);
+  assert.deepEqual(stacked(false, true), ["rendier"]);
+  assert.deepEqual(stacked(true, true), []);
+});
