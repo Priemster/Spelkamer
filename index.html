@@ -122,6 +122,21 @@ async function laadBibliotheek(lokaal, extern) {
   try { await laadScript(lokaal); }
   catch (e) { await laadScript(extern); }
 }
+/* Verbindingsservers (Metered TURN + STUN). Staat open in de code, dus alleen een gratis relay-account. */
+const METERED_USER = "a6397ddd6cb8716b24c94814", METERED_PASS = "oKLXT4jI6YG5kQPm";
+const METERED_ALLES = [
+  { urls: "stun:stun.relay.metered.ca:80" },
+  { urls: "turn:global.relay.metered.ca:80", username: METERED_USER, credential: METERED_PASS },
+  { urls: "turn:global.relay.metered.ca:80?transport=tcp", username: METERED_USER, credential: METERED_PASS },
+  { urls: "turn:global.relay.metered.ca:443", username: METERED_USER, credential: METERED_PASS },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: METERED_USER, credential: METERED_PASS }
+];
+const METERED_TCP = [
+  { urls: "turn:global.relay.metered.ca:443", username: METERED_USER, credential: METERED_PASS },
+  { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: METERED_USER, credential: METERED_PASS }
+];
+const PEERJS_TURN = { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" };
+const STANDAARD_ICE = [{ urls: "stun:stun.l.google.com:19302" }, ...METERED_ALLES, PEERJS_TURN];
 async function start() {
   try {
     await Promise.all([
@@ -140,20 +155,14 @@ start();
 function gsm() {
   let peer, conn, st = null, sleutel = "", naam = "", weg = false, nul, hoek, laatstZw = 0, laatstSchud = 0, mic = null, latentie = null, laatstePong = 0, strategie = 0;
   /* Verbindingswegen die de gsm om de beurt probeert als de vorige niet lukt:
-     0 = standaard (STUN + TURN van PeerJS), 1 = alleen via TURN van PeerJS,
-     2 = alleen via TURN op poort 80/443 (werkt ook als UDP of 3478 geblokkeerd is),
-     3 = standaard met extra STUN-servers. */
+     0 = alles samen (direct als het kan, anders via Metered/PeerJS TURN),
+     1 = alleen via Metered TURN (UDP/TCP), 2 = alleen via Metered op poort 443 (TCP/TLS),
+     3 = standaard van PeerJS. */
   const STRATEGIEEN = [
-    undefined,
-    { config: { iceTransportPolicy: "relay", iceServers: [{
-      urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }] } },
-    { config: { iceTransportPolicy: "relay", iceServers: [{
-      urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turns:openrelay.metered.ca:443?transport=tcp"],
-      username: "openrelayproject", credential: "openrelayproject" }] } },
-    { config: { iceServers: [
-      { urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:global.stun.twilio.com:3478" },
-      { urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" }] } }
+    { config: { iceServers: STANDAARD_ICE } },
+    { config: { iceTransportPolicy: "relay", iceServers: METERED_ALLES } },
+    { config: { iceTransportPolicy: "relay", iceServers: METERED_TCP } },
+    undefined
   ];
   let schermSlot = null, schermSlotAanvragen = false, laatsteKeukenWissel = 0, keukenTicker = null;
   let id = "";
@@ -748,7 +757,7 @@ function laptop() {
   const offlineSinds = p => p.verbindingWegSinds ?? p.gezien + 9000;
 
   /* ---------- verbinding ---------- */
-  const peer = new Peer();
+  const peer = new Peer({ config: { iceServers: STANDAARD_ICE } });
   peer.on("open", id => { melding = ""; qr.innerHTML = ""; new QRCode(qr, { text: location.href.split(/[?#]/)[0] + "?id=" + id + "&v=renderfix-2", width: 160, height: 160 }); });
   peer.on("disconnected", () => setTimeout(() => !peer.destroyed && peer.reconnect(), 2000));
   peer.on("error", e => { melding = "Verbindingsprobleem (" + e.type + "). Herlaad als scannen niet lukt."; });
